@@ -1,5 +1,20 @@
 # Mailcat
 
+**128 promotions. One concert ticket.** [Watch Mailcat sort them on a Mac in 24 seconds](https://github.com/user-attachments/assets/862f583b-a756-4e77-b0bb-24c617e41397).
+
+https://github.com/user-attachments/assets/862f583b-a756-4e77-b0bb-24c617e41397
+
+<details>
+<summary>Video transcript and credits</summary>
+
+A black cat watches envelopes fly through a sorting hall. A concert ticket appears among 128 promotions from the same sender.
+
+In Mailcat, a click starts a scan of Gmail promotions over a year old. Mailcat groups the promotions by mailing list and protects the ticket. The user clicks **Set aside these 128**, confirms the review label and opens **For review**. Nothing moves to Trash. The cat catches a mint envelope.
+
+This illustrated demo uses fictional mail and AI-generated cat footage made with Seedance through Higgsfield. The soundtrack combines [“Stealing Glimpses Of Your Face” by HoliznaCC0](https://freemusicarchive.org/music/holiznacc0/we-drove-all-night/stealing-glimpses-of-your-face/) with [mouse clicks by Kenney](https://kenney.nl/assets/ui-audio). Both audio sources use [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+
+</details>
+
 Mailcat is a native macOS app for cleaning up a backlog across multiple Gmail accounts. It scans mail, explains why it suggests a message for review, and lets you decide what to keep or set aside. Only messages you explicitly choose from the review list can be moved to Trash. It does not run in the background or create automatic Gmail filters.
 
 The pixel-art cat logo is in `Assets/mailcat-logo-cat-slim.png`. Earlier logo concepts remain alongside it in `Assets`. The build script packages the cat as the Mac app icon.
