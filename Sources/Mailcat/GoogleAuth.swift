@@ -34,12 +34,12 @@ enum GoogleAuth {
             URLQueryItem(name: "code_challenge_method", value: "S256")
         ]
         guard let url = components.url, NSWorkspace.shared.open(url) else {
-            throw MailSorterError.message("Could not open your browser for Google sign-in.")
+            throw MailcatError.message("Could not open your browser for Google sign-in.")
         }
         let code = try await callback.receive(expectedState: state)
         let token = try await exchangeCode(code, client: client, redirect: redirect, verifier: verifier)
         guard token.scope?.split(separator: " ").contains(Substring(scope)) != false else {
-            throw MailSorterError.message("Gmail access was not granted. Connect the account again.")
+            throw MailcatError.message("Gmail access was not granted. Connect the account again.")
         }
         let profile = try await GmailAPI.profile(accessToken: token.access_token)
         return (profile.emailAddress, token)
@@ -76,11 +76,11 @@ enum GoogleAuth {
         request.httpBody = components.percentEncodedQuery?.data(using: .utf8)
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse else {
-            throw MailSorterError.message("Google did not return an HTTP response.")
+            throw MailcatError.message("Google did not return an HTTP response.")
         }
         guard (200..<300).contains(http.statusCode) else {
             let detail = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
-            throw MailSorterError.message("Google sign-in failed (\(detail ?? "HTTP \(http.statusCode)")). Check the OAuth setup and try again.")
+            throw MailcatError.message("Google sign-in failed (\(detail ?? "HTTP \(http.statusCode)")). Check the OAuth setup and try again.")
         }
         return try JSONDecoder().decode(GoogleTokenResponse.self, from: data)
     }
@@ -107,7 +107,7 @@ final class LoopbackCallbackServer: @unchecked Sendable {
 
     init() throws {
         let fd = socket(AF_INET, SOCK_STREAM, 0)
-        guard fd >= 0 else { throw MailSorterError.message("Could not start the local sign-in callback.") }
+        guard fd >= 0 else { throw MailcatError.message("Could not start the local sign-in callback.") }
         var address = sockaddr_in()
         address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
         address.sin_family = sa_family_t(AF_INET)
@@ -120,7 +120,7 @@ final class LoopbackCallbackServer: @unchecked Sendable {
         }
         guard bound == 0, listen(fd, 5) == 0 else {
             close(fd)
-            throw MailSorterError.message("Could not listen on 127.0.0.1 for Google sign-in.")
+            throw MailcatError.message("Could not listen on 127.0.0.1 for Google sign-in.")
         }
         var length = socklen_t(MemoryLayout<sockaddr_in>.size)
         let named = withUnsafeMutablePointer(to: &address) { pointer in
@@ -130,7 +130,7 @@ final class LoopbackCallbackServer: @unchecked Sendable {
         }
         guard named == 0 else {
             close(fd)
-            throw MailSorterError.message("Could not determine the local sign-in port.")
+            throw MailcatError.message("Could not determine the local sign-in port.")
         }
         socketFD = fd
         port = UInt16(bigEndian: address.sin_port)
@@ -182,16 +182,16 @@ final class LoopbackCallbackServer: @unchecked Sendable {
             }
             if let error = query["error"] {
                 respond(connection, status: "200 OK", body: "Sign-in was cancelled. You can close this tab.")
-                throw MailSorterError.message("Google sign-in was cancelled (\(error)).")
+                throw MailcatError.message("Google sign-in was cancelled (\(error)).")
             }
             guard let code = query["code"], !code.isEmpty else {
                 respond(connection, status: "400 Bad Request", body: "Google did not provide a sign-in code.")
                 continue
             }
-            respond(connection, status: "200 OK", body: "Account connected. You can close this tab and return to Mail Sorter.")
+            respond(connection, status: "200 OK", body: "Account connected. You can close this tab and return to Mailcat.")
             return code
         }
-        throw MailSorterError.message("Google sign-in timed out. Choose Add account to try again.")
+        throw MailcatError.message("Google sign-in timed out. Choose Add account to try again.")
     }
 
     private func respond(_ connection: Int32, status: String, body: String) {

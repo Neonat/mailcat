@@ -1,33 +1,33 @@
-# Mail Sorter
+# Mailcat
 
-Mail Sorter is a native macOS app for cleaning up a backlog across multiple Gmail accounts. It scans mail, explains why it suggests a message for review, and lets you decide what to keep or set aside. Only messages you explicitly choose from the review list can be moved to Trash. It does not run in the background or create automatic Gmail filters.
+Mailcat is a native macOS app for cleaning up a backlog across multiple Gmail accounts. It scans mail, explains why it suggests a message for review, and lets you decide what to keep or set aside. Only messages you explicitly choose from the review list can be moved to Trash. It does not run in the background or create automatic Gmail filters.
 
-The pixel-art cat logo is in `Assets/mail-sorter-logo-cat-slim.png`. Earlier logo concepts remain alongside it in `Assets`. The build script packages the cat as the Mac app icon.
+The pixel-art cat logo is in `Assets/mailcat-logo-cat-slim.png`. Earlier logo concepts remain alongside it in `Assets`. The build script packages the cat as the Mac app icon.
 
-The app connects directly to Google from your Mac. It has no ChatGPT connection, hosted backend, analytics, or email-content database. It keeps the current scan and Google sign-in tokens in memory. Rules are stored in `~/Library/Application Support/MailSorter`. Mail Sorter does not use macOS Keychain or request your Mac login password.
+The app connects directly to Google from your Mac. It has no ChatGPT connection, hosted backend, analytics, or email-content database. It keeps the current scan and Google sign-in tokens in memory. Rules remain in `~/Library/Application Support/MailSorter` so the renamed app uses your existing settings. Mailcat does not use macOS Keychain or request your Mac login password.
 
 ## Build and run
 
 Requires macOS 14 or later and Xcode Command Line Tools or Xcode with Swift 6.
 
 ```sh
-cd mail-sorter
+cd mailcat
 chmod +x Scripts/build-app.sh
 Scripts/build-app.sh
-open "dist/Mail Sorter.app"
+open "dist/Mailcat.app"
 ```
 
 The app is signed locally with an ad hoc signature. The first launch may require you to open it through Finder’s **Open** context menu. Building the app does not connect any Gmail account.
 
 ## Sign in
 
-Open a configured build and choose **Sign in with Google**. Google sign-in opens in your normal browser and returns to the app through `127.0.0.1` on a temporary local port. Choose **Add Google account** to connect another account. Signing in does not start a scan or change mail. Connections last only until you quit the app, so sign in through Google again on the next launch. Google may ask for your Google account password in the browser if you are not already signed in there; Mail Sorter does not see that password.
+Open a configured build and choose **Sign in with Google**. Google sign-in opens in your normal browser and returns to the app through `127.0.0.1` on a temporary local port. Choose **Add Google account** to connect another account. Signing in does not start a scan or change mail. Connections last only until you quit the app, so sign in through Google again on the next launch. Google may ask for your Google account password in the browser if you are not already signed in there; Mailcat does not see that password.
 
 Earlier builds saved a Google sign-in token in the login Keychain. This build ignores that old item and leaves it untouched. If you want to remove it yourself, open Keychain Access and search for `local.mail-sorter.gmail-refresh`.
 
 ## For builders: configure Google sign-in once
 
-The person building the app supplies a Google Desktop OAuth client. End users do not import a file into Mail Sorter.
+The person building the app supplies a Google Desktop OAuth client. End users do not import a file into Mailcat.
 
 1. In [Google Cloud Console](https://console.cloud.google.com/), create or choose a project and [enable the Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com).
 2. Configure the [Google Auth Platform](https://console.cloud.google.com/auth/overview) as **External** if multiple Gmail accounts need to sign in. If the app is in **Testing**, add each account as a test user. Google's **Personal** mode only allows the one Google account that created the app.
@@ -40,7 +40,7 @@ A source build without `Config/google-client.json` shows a plain “Google sign-
 1. Select **All accounts** or one account and choose **Scan mail**. The app reads message metadata and short Gmail snippets; it does not download full message bodies or attachments. Large mailboxes can take time. You can stop a scan.
 2. Start with **Suggested**. The initial rule suggests older promotions, social/forum notifications, and mailing-list messages. Starred, important, sent, draft, conversation, and likely transactional messages are protected in the preview. The rules are heuristics, so inspect anything you plan to delete.
 3. Use **Rules** to set always-keep senders, senders to suggest, and the age threshold. You can enter one address (`person@example.com`) or domain (`example.com`) per line. Saving rules updates the current preview.
-4. **Suggested** groups messages by sender. Inspect each sender's subjects and message previews, then choose **Keep** or **Set aside** for selected messages or the shown group. **Keep** adds `Mail Sorter/Keep`; **Set aside** adds `Mail Sorter/Review`. Both leave messages in Gmail without archiving, marking read, or deleting them. You can leave a sender for later. You can also manually set aside messages from **Other**; protected messages cannot be set aside in the app.
+4. **Suggested** groups messages by sender. Inspect each sender's subjects and message previews, then choose **Keep** or **Set aside** for selected messages or the shown group. **Keep** adds `Mail Sorter/Keep`; **Set aside** adds `Mail Sorter/Review`. These existing Gmail label names remain in use so messages you already reviewed stay visible after the app rename. Both leave messages in Gmail without archiving, marking read, or deleting them. You can leave a sender for later. You can also manually set aside messages from **Other**; protected messages cannot be set aside in the app.
 5. Open **For review** to inspect set-aside messages by sender. The original reason remains visible. Choose **Keep** for anything you want to save, or explicitly choose **Move to Trash…** for selected messages or a shown sender group. Trash always requires a separate confirmation, and the app rechecks its protection rules and current Gmail labels before moving each message. Gmail provides its normal recovery window.
 
 Use the **Gmail category** buttons to browse Promotions, Social, or Updates within the current view. Choose **All mail** to see messages in a category even if they are not suggestions. Category browsing is read-only; Updates can include receipts and account notices, so it is not suggested automatically.

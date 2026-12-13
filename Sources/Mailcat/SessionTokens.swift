@@ -10,7 +10,7 @@ final class SessionTokens {
 
     func refreshToken(for account: String) throws -> String {
         guard let token = refreshTokens[account] else {
-            throw MailSorterError.message("Sign in with Google again for \(account). This app keeps sign-in only for the current session.")
+            throw MailcatError.message("Sign in with Google again for \(account). This app keeps sign-in only for the current session.")
         }
         return token
     }

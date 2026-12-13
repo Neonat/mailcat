@@ -2,12 +2,12 @@
 import PackageDescription
 
 let package = Package(
-    name: "mail-sorter",
+    name: "mailcat",
     platforms: [.macOS(.v14)],
-    products: [.executable(name: "mail-sorter", targets: ["MailSorter"])],
+    products: [.executable(name: "mailcat", targets: ["Mailcat"])],
     targets: [
-        .executableTarget(name: "MailSorter", path: "Sources/MailSorter"),
-        .testTarget(name: "MailSorterTests", dependencies: ["MailSorter"])
+        .executableTarget(name: "Mailcat", path: "Sources/Mailcat"),
+        .testTarget(name: "MailcatTests", dependencies: ["Mailcat"])
     ],
     swiftLanguageModes: [.v5]
 )

@@ -130,7 +130,7 @@ final class AppModel: ObservableObject {
     func connectAccount() {
         guard !isWorking else { return }
         guard let client else {
-            errorMessage = "Google sign-in has not been set up for this copy of Mail Sorter."
+            errorMessage = "Google sign-in has not been set up for this copy of Mailcat."
             return
         }
         isWorking = true
@@ -141,7 +141,7 @@ final class AppModel: ObservableObject {
             do {
                 let connected = try await GoogleAuth.connect(client: client)
                 guard let refresh = connected.token.refresh_token else {
-                    throw MailSorterError.message("Google did not provide a token for this session. Try connecting again.")
+                    throw MailcatError.message("Google did not provide a token for this session. Try connecting again.")
                 }
                 sessions.saveRefreshToken(refresh, for: connected.email)
                 if let api {

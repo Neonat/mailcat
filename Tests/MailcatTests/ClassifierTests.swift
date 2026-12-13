@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import MailSorter
+@testable import Mailcat
 
 final class ClassifierTests: XCTestCase {
     private let old = Date(timeIntervalSince1970: 1_700_000_000)

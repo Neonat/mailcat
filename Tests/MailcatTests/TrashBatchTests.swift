@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import MailSorter
+@testable import Mailcat
 
 private actor FakeGmailMessageAccess: GmailMessageAccess {
     let labelsByID: [String: [String]]

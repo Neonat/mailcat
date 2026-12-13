@@ -98,7 +98,7 @@ actor GmailAPI {
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse else {
-            throw MailSorterError.message("Gmail did not return an HTTP response.")
+            throw MailcatError.message("Gmail did not return an HTTP response.")
         }
         guard (200..<300).contains(http.statusCode) else {
             throw GmailHTTPError(status: http.statusCode, detail: String(decoding: data.prefix(300), as: UTF8.self))
@@ -183,7 +183,7 @@ actor GmailAPI {
                          query: [URLQueryItem] = [], body: Data? = nil) async throws -> Data {
         var components = URLComponents(string: base + path)!
         if !query.isEmpty { components.queryItems = query }
-        guard let url = components.url else { throw MailSorterError.message("Could not create a Gmail request URL.") }
+        guard let url = components.url else { throw MailcatError.message("Could not create a Gmail request URL.") }
         for attempt in 0..<4 {
             try Task.checkCancellation()
             var request = URLRequest(url: url)
@@ -193,7 +193,7 @@ actor GmailAPI {
             if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
             let (data, response) = try await URLSession.shared.data(for: request)
             guard let http = response as? HTTPURLResponse else {
-                throw MailSorterError.message("Gmail did not return an HTTP response.")
+                throw MailcatError.message("Gmail did not return an HTTP response.")
             }
             if (200..<300).contains(http.statusCode) { return data }
             if http.statusCode == 401 && attempt == 0 {
@@ -208,7 +208,7 @@ actor GmailAPI {
             let message = detail?["message"] as? String ?? "Request failed"
             throw GmailHTTPError(status: http.statusCode, detail: message)
         }
-        throw MailSorterError.message("Gmail request failed after retries.")
+        throw MailcatError.message("Gmail request failed after retries.")
     }
 }
 

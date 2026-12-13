@@ -169,7 +169,7 @@ struct ContentView: View {
             }
             Button("Cancel", role: .cancel) { pendingTrashIDs = [] }
         } message: {
-            Text("Only these reviewed messages will be moved. Mail Sorter rechecks protection rules first. Gmail keeps them in Trash for recovery.")
+            Text("Only these reviewed messages will be moved. Mailcat rechecks protection rules first. Gmail keeps them in Trash for recovery.")
         }
         .alert("Disconnect this account?", isPresented: $confirmRemove) {
             if case .account(let account) = model.destination {
@@ -221,7 +221,7 @@ struct ContentView: View {
                 .frame(width: 40, height: 40)
                 .background(.teal.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
             VStack(alignment: .leading, spacing: 2) {
-                Text("Mail Sorter").font(.title2.weight(.semibold))
+                Text("Mailcat").font(.title2.weight(.semibold))
                 Text(model.status)
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -264,13 +264,13 @@ struct ContentView: View {
             ContentUnavailableView {
                 Label("Google sign-in unavailable", systemImage: "person.crop.circle.badge.exclamationmark")
             } description: {
-                Text("This copy of Mail Sorter needs its Google connection configured before you can sign in.")
+                Text("This copy of Mailcat needs its Google connection configured before you can sign in.")
             }
         } else if model.accounts.isEmpty {
             ContentUnavailableView {
                 Label("Ready to sort your mail?", systemImage: "envelope.badge")
             } description: {
-                Text("Sign in through your browser for this session. Mail Sorter only scans when you choose Scan mail, and it never moves messages to Trash on its own.")
+                Text("Sign in through your browser for this session. Mailcat only scans when you choose Scan mail, and it never moves messages to Trash on its own.")
             } actions: {
                 Button("Sign in with Google") { model.connectAccount() }
                     .buttonStyle(.borderedProminent)

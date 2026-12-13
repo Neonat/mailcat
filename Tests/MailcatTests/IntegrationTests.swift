@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import MailSorter
+@testable import Mailcat
 
 final class IntegrationTests: XCTestCase {
     @MainActor

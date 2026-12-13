@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct MailSorterApp: App {
+struct MailcatApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()

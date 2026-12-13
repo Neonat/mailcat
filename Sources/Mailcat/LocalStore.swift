@@ -17,7 +17,7 @@ struct GoogleClient: Codable {
         let file = try JSONDecoder().decode(FileFormat.self, from: data)
         guard let installed = file.installed,
               installed.client_id.hasSuffix(".apps.googleusercontent.com") else {
-            throw MailSorterError.message("Choose a Google OAuth JSON file with a Desktop app client.")
+            throw MailcatError.message("Choose a Google OAuth JSON file with a Desktop app client.")
         }
         return GoogleClient(clientID: installed.client_id, clientSecret: installed.client_secret ?? "")
     }
@@ -28,7 +28,7 @@ struct GoogleClient: Codable {
     }
 }
 
-enum MailSorterError: LocalizedError {
+enum MailcatError: LocalizedError {
     case message(String)
 
     var errorDescription: String? {
