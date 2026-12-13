@@ -25,6 +25,16 @@ final class ClassifierTests: XCTestCase {
         XCTAssertEqual(receipt.kind, .protected)
     }
 
+    func testOlderMailingListIDIsSuggestedWithoutUnsubscribeHeader() {
+        var item = message(subject: "Weekly roundup", labels: [])
+        item.mailingListID = "weekly.example"
+        let assessment = MailClassifier.assess(item, preferences: SortPreferences(),
+                                               reviewLabelID: nil, keepLabelID: nil,
+                                               conversationSize: 1, now: now)
+        XCTAssertEqual(assessment.kind, .suggested)
+        XCTAssertEqual(assessment.reason, "Older mailing-list message")
+    }
+
     func testConversationAndStarredMailAreProtected() {
         let conversation = MailClassifier.assess(message(), preferences: SortPreferences(),
                                                  reviewLabelID: nil, keepLabelID: nil,

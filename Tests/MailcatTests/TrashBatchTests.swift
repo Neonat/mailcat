@@ -4,19 +4,24 @@ import XCTest
 
 private actor FakeGmailMessageAccess: GmailMessageAccess {
     let labelsByID: [String: [String]]
+    let threadSizesByID: [String: Int]
     private var activeReads = 0
     private var maximumReads = 0
     private var trashedIDs: Set<String> = []
 
-    init(labelsByID: [String: [String]]) { self.labelsByID = labelsByID }
+    init(labelsByID: [String: [String]], threadSizesByID: [String: Int] = [:]) {
+        self.labelsByID = labelsByID
+        self.threadSizesByID = threadSizesByID
+    }
 
-    func getMessage(account: String, id: String) async throws -> GmailMetadata {
+    func reviewSafetySnapshot(account: String, threadID: String,
+                              messageID: String) async throws -> GmailSafetySnapshot {
         activeReads += 1
         maximumReads = max(maximumReads, activeReads)
         defer { activeReads -= 1 }
         try await Task.sleep(nanoseconds: 20_000_000)
-        return GmailMetadata(id: id, threadId: id, labelIds: labelsByID[id] ?? [],
-                             snippet: nil, internalDate: nil, payload: nil)
+        return GmailSafetySnapshot(labelIDs: Set(labelsByID[messageID] ?? []),
+                                   threadMessageCount: threadSizesByID[messageID, default: 1])
     }
 
     func trash(account: String, id: String) async throws {
@@ -44,7 +49,7 @@ final class TrashBatchTests: XCTestCase {
         var progress: [Int] = []
         let result = await moveReviewedBatch(
             items, api: fake, reviewLabelID: "review", keepLabelID: "keep",
-            preferences: SortPreferences(), conversationSizes: [:], maxConcurrent: 4
+            preferences: SortPreferences(), maxConcurrent: 4
         ) { progress.append($0) }
         let observed = await fake.snapshot()
 
@@ -59,22 +64,24 @@ final class TrashBatchTests: XCTestCase {
     @MainActor
     func testBatchSkipsMessagesWhoseLabelsOrProtectionsChanged() async {
         let items = [message("safe"), message("starred"), message("unreviewed"),
-                     message("receipt", subject: "Your order receipt"), message("kept")]
+                     message("receipt", subject: "Your order receipt"), message("kept"),
+                     message("threaded")]
         let fake = FakeGmailMessageAccess(labelsByID: [
             "safe": ["review", "CATEGORY_PROMOTIONS"],
             "starred": ["review", "STARRED", "CATEGORY_PROMOTIONS"],
             "unreviewed": ["CATEGORY_PROMOTIONS"],
             "receipt": ["review", "CATEGORY_PROMOTIONS"],
-            "kept": ["review", "keep", "CATEGORY_PROMOTIONS"]
-        ])
+            "kept": ["review", "keep", "CATEGORY_PROMOTIONS"],
+            "threaded": ["review", "CATEGORY_PROMOTIONS"]
+        ], threadSizesByID: ["threaded": 2])
         let result = await moveReviewedBatch(
             items, api: fake, reviewLabelID: "review", keepLabelID: "keep",
-            preferences: SortPreferences(), conversationSizes: [:]
+            preferences: SortPreferences()
         ) { _ in }
         let observed = await fake.snapshot()
 
         XCTAssertEqual(result.movedIDs, [items[0].id])
         XCTAssertEqual(observed.trashedIDs, ["safe"])
-        XCTAssertEqual(result.failures.count, 4)
+        XCTAssertEqual(result.failures.count, 5)
     }
 }

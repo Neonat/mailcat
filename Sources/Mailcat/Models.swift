@@ -50,6 +50,27 @@ enum GmailCategoryFilter: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+enum ScanPreset: String, CaseIterable, Identifiable, Sendable {
+    case all = "All mail"
+    case olderPromotions = "Promotions over 1 year old"
+    case olderSocial = "Social over 1 year old"
+    case olderRead = "Read mail over 1 year old"
+    case largeAttachments = "Messages over 10 MB with attachments"
+
+    var id: String { rawValue }
+
+    var query: String {
+        let base = "-in:spam -in:trash"
+        switch self {
+        case .all: return base
+        case .olderPromotions: return base + " category:promotions older_than:1y"
+        case .olderSocial: return base + " category:social older_than:1y"
+        case .olderRead: return base + " is:read older_than:1y"
+        case .largeAttachments: return base + " has:attachment larger:10M"
+        }
+    }
+}
+
 struct Assessment: Equatable, Sendable {
     let kind: AssessmentKind
     let reason: String
@@ -65,6 +86,8 @@ struct MailMessage: Identifiable, Sendable {
     let date: Date
     var labelIDs: Set<String>
     let listUnsubscribe: Bool
+    var mailingListID: String? = nil
+    var sizeEstimate: Int? = nil
     var assessment = Assessment(kind: .other, reason: "No bulk-mail signal")
 
     var id: String { account + ":" + gmailID }
@@ -131,7 +154,7 @@ enum MailClassifier {
         if message.labelIDs.contains("CATEGORY_FORUMS") {
             return Assessment(kind: .suggested, reason: "Older forum mail")
         }
-        if message.listUnsubscribe {
+        if message.listUnsubscribe || message.mailingListID != nil {
             return Assessment(kind: .suggested, reason: "Older mailing-list message")
         }
         return Assessment(kind: .other, reason: "No bulk-mail signal")

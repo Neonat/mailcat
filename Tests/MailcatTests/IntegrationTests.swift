@@ -30,10 +30,12 @@ final class IntegrationTests: XCTestCase {
         {
           "id":"m1", "threadId":"t1", "labelIds":["INBOX","CATEGORY_PROMOTIONS"],
           "snippet":"A short preview", "internalDate":"1700000000000",
+          "sizeEstimate":12500000,
           "payload":{"headers":[
             {"name":"From","value":"Offers <news@example.com>"},
             {"name":"Subject","value":"Weekend sale"},
-            {"name":"List-Unsubscribe","value":"<mailto:leave@example.com>"}
+            {"name":"List-Unsubscribe","value":"<mailto:leave@example.com>"},
+            {"name":"List-ID","value":"Shop news <Offers.Shop.Example>"}
           ]}
         }
         """
@@ -42,6 +44,8 @@ final class IntegrationTests: XCTestCase {
         XCTAssertEqual(mail.senderAddress, "news@example.com")
         XCTAssertEqual(mail.subject, "Weekend sale")
         XCTAssertTrue(mail.listUnsubscribe)
+        XCTAssertEqual(mail.mailingListID, "offers.shop.example")
+        XCTAssertEqual(mail.sizeEstimate, 12_500_000)
         XCTAssertEqual(mail.date.timeIntervalSince1970, 1_700_000_000)
     }
 }

@@ -17,12 +17,13 @@ private func moveReviewedMessageToTrash(
     api: any GmailMessageAccess,
     reviewLabelID: String,
     keepLabelID: String?,
-    preferences: SortPreferences,
-    conversationSize: Int
+    preferences: SortPreferences
 ) async -> TrashOutcome {
     do {
-        let current = try await api.getMessage(account: item.account, id: item.gmailID)
-        let labels = Set(current.labelIds ?? [])
+        let current = try await api.reviewSafetySnapshot(
+            account: item.account, threadID: item.threadID, messageID: item.gmailID
+        )
+        let labels = current.labelIDs
         guard labels.contains(reviewLabelID) else {
             return .skipped("\(item.subject): review label was removed")
         }
@@ -30,7 +31,7 @@ private func moveReviewedMessageToTrash(
         latest.labelIDs = labels
         let assessment = MailClassifier.assess(
             latest, preferences: preferences, reviewLabelID: nil,
-            keepLabelID: keepLabelID, conversationSize: conversationSize
+            keepLabelID: keepLabelID, conversationSize: current.threadMessageCount
         )
         guard assessment.kind == .suggested || assessment.kind == .other else {
             return .skipped("\(item.subject): \(assessment.reason); kept out of Trash")
@@ -54,7 +55,6 @@ func moveReviewedBatch(
     reviewLabelID: String,
     keepLabelID: String?,
     preferences: SortPreferences,
-    conversationSizes: [String: Int],
     maxConcurrent: Int = 4,
     onProgress: @escaping @MainActor (Int) -> Void
 ) async -> TrashBatchResult {
@@ -62,8 +62,7 @@ func moveReviewedBatch(
     let worker: @Sendable (MailMessage) async -> TrashOutcome = { item in
         await moveReviewedMessageToTrash(
             item, api: api, reviewLabelID: reviewLabelID, keepLabelID: keepLabelID,
-            preferences: preferences,
-            conversationSize: conversationSizes[item.account + ":" + item.threadID, default: 1]
+            preferences: preferences
         )
     }
     await withTaskGroup(of: TrashOutcome.self) { group in
@@ -104,6 +103,7 @@ final class AppModel: ObservableObject {
     @Published var scannedCount = 0
     @Published var status = "Sign in with Google to begin."
     @Published var errorMessage: String?
+    @Published private(set) var loadedPreset: ScanPreset?
     @Published private(set) var completedMutationCount = 0
 
     private let store = LocalStore()
@@ -190,7 +190,7 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func beginScan() {
+    func beginScan(preset: ScanPreset) {
         guard !isWorking, api != nil, !selectedAccounts.isEmpty else { return }
         isWorking = true
         isScanning = true
@@ -198,9 +198,10 @@ final class AppModel: ObservableObject {
         scannedCount = 0
         errorMessage = nil
         let targets = selectedAccounts
-        let previous = messages
-        messages.removeAll { targets.contains($0.account) }
-        scanTask = Task { await scan(accounts: targets, previous: previous) }
+        let previous = loadedPreset == preset ? messages : []
+        messages = previous.filter { !targets.contains($0.account) }
+        loadedPreset = preset
+        scanTask = Task { await scan(accounts: targets, previous: previous, preset: preset) }
     }
 
     func cancelScan() {
@@ -209,7 +210,8 @@ final class AppModel: ObservableObject {
         status = "Cancelling scan…"
     }
 
-    private func scan(accounts targets: [String], previous: [MailMessage]) async {
+    private func scan(accounts targets: [String], previous: [MailMessage],
+                      preset: ScanPreset) async {
         guard let api else { isWorking = false; isScanning = false; return }
         var collected = previous.filter { !targets.contains($0.account) }
         var handled: Set<String> = []
@@ -224,7 +226,8 @@ final class AppModel: ObservableObject {
                 var pageToken: String?
                 repeat {
                     try Task.checkCancellation()
-                    let page = try await api.listMessages(account: account, pageToken: pageToken)
+                    let page = try await api.listMessages(account: account, pageToken: pageToken,
+                                                          preset: preset)
                     let entries = page.messages ?? []
                     listedCount += entries.count
                     status = "Scanning \(account): \(scannedCount.formatted()) of \(listedCount.formatted()) listed"
@@ -277,7 +280,7 @@ final class AppModel: ObservableObject {
         if Task.isCancelled {
             status = "Scan stopped. \(messages.count.formatted()) messages were loaded."
         } else {
-            status = "Scanned \(scannedCount.formatted()) messages across \(targets.count) account\(targets.count == 1 ? "" : "s")."
+            status = "Scanned \(scannedCount.formatted()) messages in \(preset.rawValue.lowercased()) across \(targets.count) account\(targets.count == 1 ? "" : "s")."
         }
         if !failures.isEmpty { errorMessage = failures.joined(separator: "\n") }
     }
@@ -318,8 +321,6 @@ final class AppModel: ObservableObject {
             var failures: [String] = []
             var movedIDs: Set<String> = []
             var checked = 0
-            let conversationSizes = Dictionary(grouping: messages, by: { $0.account + ":" + $0.threadID })
-                .mapValues(\.count)
             for (account, items) in Dictionary(grouping: selected, by: \.account) {
                 do {
                     switch kind {
@@ -353,7 +354,7 @@ final class AppModel: ObservableObject {
                         let result = await moveReviewedBatch(
                             items, api: api, reviewLabelID: review,
                             keepLabelID: labelsByAccount[account]?[MailLabel.keep],
-                            preferences: preferences, conversationSizes: conversationSizes
+                            preferences: preferences
                         ) { accountChecked in
                             let totalChecked = checked + accountChecked
                             let updateEvery = max(1, (selected.count + 19) / 20)

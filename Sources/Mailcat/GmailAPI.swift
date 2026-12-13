@@ -35,12 +35,23 @@ struct GmailMetadata: Decodable, Sendable {
     let labelIds: [String]?
     let snippet: String?
     let internalDate: String?
+    let sizeEstimate: Int?
     let payload: Payload?
 
     func mailMessage(account: String) -> MailMessage {
         let headers = Dictionary(payload?.headers?.map { ($0.name.lowercased(), $0.value) } ?? [],
                                  uniquingKeysWith: { first, _ in first })
         let milliseconds = Double(internalDate ?? "")
+        let rawListID = headers["list-id"]?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let mailingListID: String? = {
+            guard let rawListID, !rawListID.isEmpty else { return nil }
+            if let start = rawListID.lastIndex(of: "<"),
+               let end = rawListID[start...].firstIndex(of: ">") {
+                let value = rawListID[rawListID.index(after: start)..<end]
+                return value.isEmpty ? nil : value.lowercased()
+            }
+            return rawListID.lowercased()
+        }()
         return MailMessage(
             account: account,
             gmailID: id,
@@ -50,13 +61,21 @@ struct GmailMetadata: Decodable, Sendable {
             snippet: snippet ?? "",
             date: milliseconds.map { Date(timeIntervalSince1970: $0 / 1_000) } ?? .now,
             labelIDs: Set(labelIds ?? []),
-            listUnsubscribe: headers["list-unsubscribe"] != nil
+            listUnsubscribe: headers["list-unsubscribe"] != nil,
+            mailingListID: mailingListID,
+            sizeEstimate: sizeEstimate
         )
     }
 }
 
+struct GmailSafetySnapshot: Sendable {
+    let labelIDs: Set<String>
+    let threadMessageCount: Int
+}
+
 protocol GmailMessageAccess: Sendable {
-    func getMessage(account: String, id: String) async throws -> GmailMetadata
+    func reviewSafetySnapshot(account: String, threadID: String,
+                              messageID: String) async throws -> GmailSafetySnapshot
     func trash(account: String, id: String) async throws
 }
 
@@ -106,20 +125,40 @@ actor GmailAPI {
         return try JSONDecoder().decode(GmailProfile.self, from: data)
     }
 
-    func listMessages(account: String, pageToken: String?) async throws -> GmailMessagePage {
+    func listMessages(account: String, pageToken: String?,
+                      preset: ScanPreset) async throws -> GmailMessagePage {
         var query = [URLQueryItem(name: "maxResults", value: "500"),
-                     URLQueryItem(name: "q", value: "-in:spam -in:trash")]
+                     URLQueryItem(name: "q", value: preset.query)]
         if let pageToken { query.append(URLQueryItem(name: "pageToken", value: pageToken)) }
         let data = try await request(account: account, path: "/messages", query: query)
         return try JSONDecoder().decode(GmailMessagePage.self, from: data)
     }
 
     func getMessage(account: String, id: String) async throws -> GmailMetadata {
-        let query = ["From", "Subject", "List-Unsubscribe"].map {
+        let query = ["From", "Subject", "List-Unsubscribe", "List-ID"].map {
             URLQueryItem(name: "metadataHeaders", value: $0)
         } + [URLQueryItem(name: "format", value: "metadata")]
         let data = try await request(account: account, path: "/messages/\(id)", query: query)
         return try JSONDecoder().decode(GmailMetadata.self, from: data)
+    }
+
+    func reviewSafetySnapshot(account: String, threadID: String,
+                              messageID: String) async throws -> GmailSafetySnapshot {
+        struct Thread: Decodable {
+            struct Entry: Decodable {
+                let id: String
+                let labelIds: [String]?
+            }
+            let messages: [Entry]?
+        }
+        let query = [URLQueryItem(name: "format", value: "minimal")]
+        let data = try await request(account: account, path: "/threads/\(threadID)", query: query)
+        let entries = try JSONDecoder().decode(Thread.self, from: data).messages ?? []
+        guard let current = entries.first(where: { $0.id == messageID }) else {
+            throw MailcatError.message("Message is no longer in its conversation. Scan again.")
+        }
+        return GmailSafetySnapshot(labelIDs: Set(current.labelIds ?? []),
+                                   threadMessageCount: entries.count)
     }
 
     func labels(account: String) async throws -> [GmailLabel] {

@@ -22,30 +22,16 @@ private enum MessageFilter: String, CaseIterable, Identifiable {
     }
 }
 
-private struct SenderKey: Hashable, Comparable {
-    let account: String
-    let address: String
-
-    static func < (lhs: SenderKey, rhs: SenderKey) -> Bool {
-        if lhs.address != rhs.address { return lhs.address < rhs.address }
-        return lhs.account < rhs.account
-    }
-}
-
-private struct SenderGroup: Identifiable {
-    let id: SenderKey
-    let messages: [MailMessage]
-
-    var messageIDs: Set<String> { Set(messages.map(\.id)) }
-}
-
 struct ContentView: View {
     @StateObject private var model = AppModel()
     @State private var filter: MessageFilter = .suggested
     @State private var categoryFilter: GmailCategoryFilter = .all
+    @State private var scanPreset: ScanPreset = .all
+    @State private var reviewGrouping: ReviewGrouping = .sender
+    @State private var largestFirst = false
     @State private var search = ""
     @State private var selectedIDs: Set<String> = []
-    @State private var selectedSender: SenderKey?
+    @State private var selectedGroup: ReviewGroupKey?
     @State private var pendingStageIDs: Set<String> = []
     @State private var pendingKeepIDs: Set<String> = []
     @State private var pendingTrashIDs: Set<String> = []
@@ -62,11 +48,19 @@ struct ContentView: View {
     }
 
     private var visible: [MailMessage] {
-        scoped.filter { message in
+        let filtered = scoped.filter { message in
             (filter.kind == nil || message.assessment.kind == filter.kind) &&
             categoryFilter.includes(message) &&
-            (search.isEmpty || [message.from, message.subject, message.snippet, message.assessment.reason]
+            (search.isEmpty || [message.from, message.subject, message.snippet,
+                                message.mailingListID ?? "", message.assessment.reason]
                 .contains { $0.localizedCaseInsensitiveContains(search) })
+        }
+        guard largestFirst else { return filtered }
+        return filtered.sorted { lhs, rhs in
+            if lhs.sizeEstimate != rhs.sizeEstimate {
+                return (lhs.sizeEstimate ?? 0) > (rhs.sizeEstimate ?? 0)
+            }
+            return lhs.date > rhs.date
         }
     }
 
@@ -89,16 +83,12 @@ struct ContentView: View {
 
     private var isReviewQueue: Bool { filter == .suggested || filter == .staged }
 
-    private var senderGroups: [SenderGroup] {
-        Dictionary(grouping: visible) {
-            SenderKey(account: $0.account, address: $0.senderAddress)
-        }
-        .map { SenderGroup(id: $0.key, messages: $0.value) }
-        .sorted { $0.id < $1.id }
+    private var reviewGroups: [ReviewGroup] {
+        ReviewGroups.make(visible, by: reviewGrouping, largestFirst: largestFirst)
     }
 
-    private var activeGroup: SenderGroup? {
-        senderGroups.first { $0.id == selectedSender } ?? senderGroups.first
+    private var activeGroup: ReviewGroup? {
+        reviewGroups.first { $0.id == selectedGroup } ?? reviewGroups.first
     }
 
     private var groupSelectedIDs: Set<String> {
@@ -112,6 +102,10 @@ struct ContentView: View {
             VStack(spacing: 0) {
                 topBar
                 Divider()
+                if model.destination != .rules, model.client != nil, !model.accounts.isEmpty {
+                    scanControls
+                    Divider()
+                }
                 if let error = model.errorMessage {
                     Label(error, systemImage: "exclamationmark.triangle")
                         .font(.callout)
@@ -133,14 +127,15 @@ struct ContentView: View {
         .onChange(of: filter) { selectedIDs = []; search = "" }
         .onChange(of: categoryFilter) { selectedIDs = [] }
         .onChange(of: search) { selectedIDs = [] }
-        .onChange(of: selectedSender) { selectedIDs = [] }
+        .onChange(of: selectedGroup) { selectedIDs = [] }
+        .onChange(of: reviewGrouping) { selectedGroup = nil; selectedIDs = [] }
         .onChange(of: model.messages.count) {
             selectedIDs.formIntersection(Set(model.messages.map(\.id)))
         }
         .onChange(of: model.completedMutationCount) {
             selectedIDs = []
         }
-        .alert("Set aside this sender's suggestions?", isPresented: $confirmStageGroup) {
+        .alert("Set aside this group's suggestions?", isPresented: $confirmStageGroup) {
             Button("Set aside \(pendingStageIDs.count.formatted())") {
                 let ids = pendingStageIDs
                 pendingStageIDs = []
@@ -150,7 +145,7 @@ struct ContentView: View {
         } message: {
             Text("This adds the \(MailLabel.review) label. Messages stay in Gmail and are not deleted.")
         }
-        .alert("Keep this sender's messages?", isPresented: $confirmKeepGroup) {
+        .alert("Keep this group's messages?", isPresented: $confirmKeepGroup) {
             Button("Keep \(pendingKeepIDs.count.formatted())") {
                 let ids = pendingKeepIDs
                 pendingKeepIDs = []
@@ -233,7 +228,7 @@ struct ContentView: View {
                 if model.isScanning {
                     Button("Stop scan") { model.cancelScan() }
                 } else {
-                    Button { model.beginScan() } label: {
+                    Button { model.beginScan(preset: scanPreset) } label: {
                         Label("Scan mail", systemImage: "arrow.clockwise")
                     }
                     .buttonStyle(.borderedProminent)
@@ -258,6 +253,32 @@ struct ContentView: View {
         .padding(.vertical, 14)
     }
 
+    private var scanControls: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 12) {
+                Picker("Scan batch", selection: $scanPreset) {
+                    ForEach(ScanPreset.allCases) { preset in
+                        Text(preset.rawValue).tag(preset)
+                    }
+                }
+                .frame(width: 310)
+                .disabled(model.isWorking)
+                Spacer(minLength: 4)
+                if let loadedPreset = model.loadedPreset {
+                    Text("Viewing: \(loadedPreset.rawValue)")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            Text("Scan loads only this batch. Choose All mail and scan to see every review label.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 9)
+    }
+
     @ViewBuilder
     private var inbox: some View {
         if model.client == nil {
@@ -278,11 +299,14 @@ struct ContentView: View {
             }
         } else if model.messages.isEmpty && !model.isWorking {
             ContentUnavailableView {
-                Label("Scan your mail", systemImage: "envelope.open")
+                Label(model.loadedPreset == nil ? "Scan your mail" : "No messages in this batch",
+                      systemImage: "envelope.open")
             } description: {
-                Text("The scan previews likely bulk mail across \(model.selectedAccounts.count) account\(model.selectedAccounts.count == 1 ? "" : "s"). No messages are changed.")
+                Text(model.loadedPreset == nil
+                     ? "Choose a batch and scan to preview mail. No messages are changed."
+                     : "The \(model.loadedPreset?.rawValue ?? "selected") scan found no messages here. Choose another batch and scan again.")
             } actions: {
-                Button("Scan mail") { model.beginScan() }
+                Button("Scan mail") { model.beginScan(preset: scanPreset) }
                     .buttonStyle(.borderedProminent)
             }
         } else {
@@ -344,12 +368,12 @@ struct ContentView: View {
                         Text(option.rawValue).tag(option)
                     }
                 }
-                .frame(width: 195)
-                TextField("Search sender, subject, or reason", text: $search)
+                .frame(width: 170)
+                TextField("Search sender, subject, list, or reason", text: $search)
                     .textFieldStyle(.roundedBorder)
-                    .frame(maxWidth: 340)
+                    .frame(maxWidth: 280)
                 Spacer()
-                Text("\(visible.count.formatted()) shown")
+                Text("\(visible.count.formatted()) shown · \(sizeSummary(visible))")
                     .font(.callout.monospacedDigit())
                     .foregroundStyle(.secondary)
             }
@@ -361,6 +385,8 @@ struct ContentView: View {
                     categoryButton(option)
                 }
                 Spacer()
+                Toggle("Largest first", isOn: $largestFirst)
+                    .toggleStyle(.checkbox)
             }
             if !isReviewQueue {
                 HStack(spacing: 10) {
@@ -407,7 +433,7 @@ struct ContentView: View {
         VStack(spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(filter == .suggested ? "Sort suggestions by sender" : "Review messages by sender")
+                    Text(filter == .suggested ? "Sort suggestions" : "Review set-aside messages")
                         .font(.headline)
                     Text(filter == .suggested
                          ? "Inspect subjects, then keep messages or set them aside. Setting aside does not delete mail."
@@ -416,41 +442,57 @@ struct ContentView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Text("A–Z · \(senderGroups.count.formatted()) senders")
-                    .font(.callout.monospacedDigit())
-                    .foregroundStyle(.secondary)
                 if filter == .suggested,
                    scoped.contains(where: { $0.assessment.kind == .staged && categoryFilter.includes($0) }) {
                     Button("Open For review") { filter = .staged }
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.vertical, 12)
+            .padding(.top, 12)
+            HStack {
+                Picker("Group by", selection: $reviewGrouping) {
+                    ForEach(ReviewGrouping.allCases) { option in
+                        Text(option.rawValue).tag(option)
+                    }
+                }
+                .frame(width: 230)
+                Spacer()
+                Text("\(largestFirst ? "Largest first" : "A–Z") · \(reviewGroups.count.formatted()) groups")
+                    .font(.callout.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 12)
             Divider()
             if visible.isEmpty {
                 emptyReviewQueue
             } else {
                 HSplitView {
-                    List(selection: $selectedSender) {
-                        ForEach(senderGroups) { group in
+                    List(selection: $selectedGroup) {
+                        ForEach(reviewGroups) { group in
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack {
-                                    Text(group.id.address).font(.body.weight(.medium)).lineLimit(1)
+                                    Text(group.title).font(.body.weight(.medium)).lineLimit(1)
                                     Spacer()
                                     Text(group.messages.count.formatted())
                                         .font(.callout.monospacedDigit())
                                         .foregroundStyle(.secondary)
                                 }
-                                Text(group.messages[0].subject)
+                                Text(group.subtitle)
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
-                                if model.destination == .all {
-                                    Text(group.id.account)
-                                        .font(.caption2)
-                                        .foregroundStyle(.tertiary)
-                                        .lineLimit(1)
+                                HStack {
+                                    if model.destination == .all {
+                                        Text(group.id.account).lineLimit(1)
+                                    }
+                                    Spacer()
+                                    if group.hasSizeEstimate {
+                                        Text("≈\(formattedSize(group.totalSizeBytes))")
+                                    }
                                 }
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
                             }
                             .tag(group.id)
                         }
@@ -461,15 +503,13 @@ struct ContentView: View {
                         reviewGroup(group)
                     }
                 }
-                .onAppear { selectedSender = activeGroup?.id }
-                .onChange(of: senderGroups.map(\.id)) {
-                    if !senderGroups.contains(where: { $0.id == selectedSender }) {
-                        if let selectedSender {
-                            self.selectedSender = senderGroups.first(where: { $0.id > selectedSender })?.id
-                                ?? senderGroups.last?.id
-                        } else {
-                            selectedSender = senderGroups.first?.id
-                        }
+                .onAppear { selectedGroup = activeGroup?.id }
+                .onChange(of: reviewGroups.map(\.id)) { oldIDs, newIDs in
+                    if let selectedGroup, !newIDs.contains(selectedGroup) {
+                        let oldIndex = oldIDs.firstIndex(of: selectedGroup) ?? 0
+                        self.selectedGroup = newIDs.dropFirst(oldIndex).first ?? newIDs.last
+                    } else if selectedGroup == nil {
+                        selectedGroup = newIDs.first
                     }
                 }
             }
@@ -511,19 +551,19 @@ struct ContentView: View {
         }
     }
 
-    private func reviewGroup(_ group: SenderGroup) -> some View {
+    private func reviewGroup(_ group: ReviewGroup) -> some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(group.id.address).font(.title3.weight(.semibold)).lineLimit(1)
-                        Text("\(group.messages.count.formatted()) \(filter == .suggested ? "suggested" : "set aside") · \(group.id.account)")
+                        Text(group.title).font(.title3.weight(.semibold)).lineLimit(1)
+                        Text("\(group.messages.count.formatted()) \(filter == .suggested ? "suggested" : "set aside") · \(group.id.account) · \(sizeSummary(group.messages))")
                             .font(.callout)
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button("Next sender") { showNextSender() }
-                        .disabled(senderGroups.count < 2)
+                    Button("Next group") { showNextGroup() }
+                        .disabled(reviewGroups.count < 2)
                 }
                 HStack(spacing: 10) {
                     Button("Keep these \(group.messages.count.formatted())…") {
@@ -549,19 +589,30 @@ struct ContentView: View {
             .padding(.vertical, 14)
             Divider()
             Table(group.messages, selection: $selectedIDs) {
-                TableColumn("Subject") { message in
-                    Text(message.subject).lineLimit(1).help(message.subject)
+                TableColumn("Message") { message in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(message.subject).lineLimit(1).help(message.subject)
+                        if reviewGrouping != .sender {
+                            Text(message.from).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        Text(message.assessment.reason)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .help(message.assessment.reason)
+                    }
                 }
-                .width(min: 190, ideal: 290)
+                .width(min: 205, ideal: 300)
                 TableColumn("Date") { message in
                     Text(message.date, format: .dateTime.year().month(.abbreviated).day())
                         .monospacedDigit()
                 }
                 .width(min: 90, ideal: 105)
-                TableColumn("Reason") { message in
-                    Text(message.assessment.reason).lineLimit(1).help(message.assessment.reason)
+                TableColumn("Size") { message in
+                    Text(message.sizeEstimate.map { "≈\(formattedSize(Int64($0)))" } ?? "—")
+                        .monospacedDigit()
                 }
-                .width(min: 150, ideal: 210)
+                .width(min: 75, ideal: 90)
             }
             Divider()
             VStack(spacing: 8) {
@@ -601,11 +652,11 @@ struct ContentView: View {
         .frame(minWidth: 500)
     }
 
-    private func showNextSender() {
+    private func showNextGroup() {
         guard let current = activeGroup,
-              let index = senderGroups.firstIndex(where: { $0.id == current.id }),
-              senderGroups.count > 1 else { return }
-        selectedSender = senderGroups[(index + 1) % senderGroups.count].id
+              let index = reviewGroups.firstIndex(where: { $0.id == current.id }),
+              reviewGroups.count > 1 else { return }
+        selectedGroup = reviewGroups[(index + 1) % reviewGroups.count].id
     }
 
     private var messageTable: some View {
@@ -623,6 +674,11 @@ struct ContentView: View {
                     .monospacedDigit()
             }
             .width(min: 90, ideal: 105)
+            TableColumn("Size") { message in
+                Text(message.sizeEstimate.map { "≈\(formattedSize(Int64($0)))" } ?? "—")
+                    .monospacedDigit()
+            }
+            .width(min: 75, ideal: 90)
             TableColumn("Account") { message in
                 Text(message.account).lineLimit(1).help(message.account)
             }
@@ -669,6 +725,16 @@ struct ContentView: View {
                 .lineLimit(1)
             Text(message.assessment.reason)
                 .font(.callout.weight(.medium))
+            if let size = message.sizeEstimate {
+                Text("Estimated size: \(formattedSize(Int64(size)))")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            if let mailingListID = message.mailingListID {
+                Text("Mailing list: \(mailingListID)")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
             if !message.snippet.isEmpty {
                 Text(message.snippet)
                     .font(.callout)
@@ -679,6 +745,16 @@ struct ContentView: View {
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 16)
+    }
+
+    private func formattedSize(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+
+    private func sizeSummary(_ messages: [MailMessage]) -> String {
+        guard messages.contains(where: { $0.sizeEstimate != nil }) else { return "size unavailable" }
+        let total = messages.reduce(Int64(0)) { $0 + Int64($1.sizeEstimate ?? 0) }
+        return "≈\(formattedSize(total))"
     }
 
     private func openInGmail(_ message: MailMessage) {
