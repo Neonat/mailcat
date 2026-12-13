@@ -18,6 +18,9 @@ RESOURCES_DIR="$CONTENTS_DIR/Resources"
 ICONSET_DIR="$BUILD_DIR/MailSorter.iconset"
 mkdir -p "$MACOS_DIR" "$RESOURCES_DIR" "$ICONSET_DIR"
 cp "$ROOT_DIR/.build/release/mail-sorter" "$MACOS_DIR/mail-sorter"
+if [[ -f "$ROOT_DIR/Config/google-client.json" ]]; then
+  cp "$ROOT_DIR/Config/google-client.json" "$RESOURCES_DIR/google-client.json"
+fi
 
 for SIZE in 16 32 128 256 512; do
   DOUBLE_SIZE=$((SIZE * 2))

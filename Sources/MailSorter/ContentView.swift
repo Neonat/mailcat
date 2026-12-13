@@ -138,7 +138,7 @@ struct ContentView: View {
             Divider()
             HStack {
                 Button { model.connectAccount() } label: {
-                    Label("Add account", systemImage: "plus")
+                    Label(model.accounts.isEmpty ? "Sign in with Google" : "Add Google account", systemImage: "plus")
                 }
                 .buttonStyle(.borderless)
                 .disabled(model.client == nil || model.isWorking)
@@ -177,9 +177,7 @@ struct ContentView: View {
                 }
             }
             Menu {
-                Button("Import Desktop OAuth JSON…") { model.importClient() }
-                    .disabled(model.isWorking)
-                Button("Add Gmail account") { model.connectAccount() }
+                Button(model.accounts.isEmpty ? "Sign in with Google" : "Add Google account") { model.connectAccount() }
                     .disabled(model.client == nil || model.isWorking)
                 if case .account = model.destination {
                     Divider()
@@ -190,7 +188,7 @@ struct ContentView: View {
                 Image(systemName: "ellipsis.circle")
                     .frame(width: 28, height: 28)
             }
-            .help("Setup and accounts")
+            .help("Accounts")
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 14)
@@ -200,21 +198,17 @@ struct ContentView: View {
     private var inbox: some View {
         if model.client == nil {
             ContentUnavailableView {
-                Label("Import Google OAuth credentials", systemImage: "key")
+                Label("Google sign-in unavailable", systemImage: "person.crop.circle.badge.exclamationmark")
             } description: {
-                Text("Enable the Gmail API and create a Desktop app OAuth client in Google Cloud. Then import its JSON file.")
-            } actions: {
-                Button("Import Desktop OAuth JSON…") { model.importClient() }
-                    .buttonStyle(.borderedProminent)
-                Link("Open Google Cloud", destination: URL(string: "https://console.cloud.google.com/auth/clients")!)
+                Text("This copy of Mail Sorter needs its Google connection configured before you can sign in.")
             }
         } else if model.accounts.isEmpty {
             ContentUnavailableView {
-                Label("Connect your first account", systemImage: "envelope.badge")
+                Label("Ready to sort your mail?", systemImage: "envelope.badge")
             } description: {
-                Text("Google sign-in opens in your browser. Account tokens stay in this Mac’s Keychain.")
+                Text("Sign in through your browser. Mail Sorter only scans when you choose Scan mail, and it never moves messages to Trash on its own.")
             } actions: {
-                Button("Add Gmail account") { model.connectAccount() }
+                Button("Sign in with Google") { model.connectAccount() }
                     .buttonStyle(.borderedProminent)
                     .disabled(model.isWorking)
             }

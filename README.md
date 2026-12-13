@@ -17,16 +17,21 @@ Scripts/build-app.sh
 open "dist/Mail Sorter.app"
 ```
 
-The app is signed locally with an ad hoc signature. The first launch may require you to open it through Finder’s **Open** context menu. The build does not include Google credentials or connect any account.
+The app is signed locally with an ad hoc signature. The first launch may require you to open it through Finder’s **Open** context menu. Building the app does not connect any Gmail account.
 
-## Set up Google access
+## Sign in
+
+Open a configured build and choose **Sign in with Google**. Google sign-in opens in your normal browser and returns to the app through `127.0.0.1` on a temporary local port. Choose **Add Google account** to connect another account. Signing in does not start a scan or change mail.
+
+## For builders: configure Google sign-in once
+
+The person building the app supplies a Google Desktop OAuth client. End users do not import a file into Mail Sorter.
 
 1. In [Google Cloud Console](https://console.cloud.google.com/), create or choose a project and [enable the Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com).
-2. Configure the [Google Auth Platform](https://console.cloud.google.com/auth/overview) for personal use if that choice is available. Otherwise, use **External / Testing** and add each Gmail address you want to connect as a test user. Add the `https://www.googleapis.com/auth/gmail.modify` scope under Data Access if prompted.
-3. Under **Clients**, create an OAuth client with application type **Desktop app**. Download its JSON file. Do not put it in the source tree or share it.
-4. Open Mail Sorter and choose **Import Desktop OAuth JSON…**. Then choose **Add account** for each Gmail account. Google sign-in opens in your normal browser and returns to the app through `127.0.0.1` on a temporary local port.
+2. Configure the [Google Auth Platform](https://console.cloud.google.com/auth/overview) as **External** if multiple Gmail accounts need to sign in. If the app is in **Testing**, add each account as a test user. Google's **Personal** mode only allows the one Google account that created the app.
+3. Under **Clients**, create an OAuth client with application type **Desktop app**. Download its JSON file and save it as `Config/google-client.json` before running the build script. The build copies it into the app. This file is ignored by Git; do not commit it to a public repository.
 
-Google may show an unverified-app warning for a personal or testing project. Testing-mode authorizations can expire after seven days; reconnect the account in the app if scanning later reports an expired sign-in. A Google Workspace administrator may also block the scope. See Google’s [desktop OAuth guide](https://developers.google.com/identity/protocols/oauth2/native-app) and [personal-use verification exception](https://developers.google.com/identity/protocols/oauth2/production-readiness/restricted-scope-verification).
+A source build without `Config/google-client.json` shows a plain “Google sign-in unavailable” message. Google may show an unverified-app warning. External Testing authorizations can expire after seven days; reconnect in the app if needed. A Google Workspace administrator may also block the scope. See Google’s [desktop OAuth guide](https://developers.google.com/identity/protocols/oauth2/native-app) and [Google Auth Platform setup guide](https://support.google.com/cloud/answer/15544987).
 
 ## Review a backlog
 
@@ -44,4 +49,4 @@ The `gmail.modify` scope is required to label and move messages to Trash. The ap
 swift test --disable-sandbox
 ```
 
-There is no live Gmail test in the repository. OAuth and Gmail access are exercised only after you import your own Desktop OAuth client and sign in through the app.
+There is no live Gmail test in the repository. OAuth and Gmail access are exercised only after a Google client is included in a local build and a person signs in through the app.

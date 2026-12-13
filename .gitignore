@@ -3,3 +3,4 @@ dist/
 *.xcuserstate
 google-client*.json
 credentials*.json
+Config/google-client.json

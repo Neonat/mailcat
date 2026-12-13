@@ -18,7 +18,7 @@ final class AppModel: ObservableObject {
     @Published var isScanning = false
     @Published var listedCount = 0
     @Published var scannedCount = 0
-    @Published var status = "Import a Google Desktop OAuth client to begin."
+    @Published var status = "Sign in with Google to begin."
     @Published var errorMessage: String?
 
     private let store = LocalStore()
@@ -27,13 +27,12 @@ final class AppModel: ObservableObject {
     private var scanTask: Task<Void, Never>?
 
     init() {
-        client = store.loadClient()
+        client = GoogleClient.bundled() ?? store.loadClient()
         accounts = store.loadAccounts()
         preferences = store.loadPreferences()
         if let client { api = GmailAPI(client: client) }
-        if client != nil {
-            status = accounts.isEmpty ? "Add a Gmail account to begin." : "Ready to scan \(accounts.count) account\(accounts.count == 1 ? "" : "s")."
-        }
+        status = client == nil ? "Google sign-in is unavailable in this build." :
+            (accounts.isEmpty ? "Sign in with Google to begin." : "Ready to scan \(accounts.count) account\(accounts.count == 1 ? "" : "s").")
     }
 
     var selectedAccounts: [String] {
@@ -43,30 +42,12 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func importClient() {
-        guard accounts.isEmpty else {
-            errorMessage = "Remove the connected accounts before changing the OAuth client."
+    func connectAccount() {
+        guard !isWorking else { return }
+        guard let client else {
+            errorMessage = "Google sign-in has not been set up for this copy of Mail Sorter."
             return
         }
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.json]
-        panel.canChooseDirectories = false
-        panel.message = "Choose the Desktop app OAuth JSON downloaded from Google Cloud."
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            let imported = try GoogleClient.imported(from: url)
-            try store.saveClient(imported)
-            client = imported
-            api = GmailAPI(client: imported)
-            status = "OAuth client imported. Add a Gmail account next."
-            errorMessage = nil
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    func connectAccount() {
-        guard let client, !isWorking else { return }
         isWorking = true
         status = "Waiting for Google sign-in in your browser…"
         errorMessage = nil

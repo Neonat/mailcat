@@ -22,6 +22,11 @@ struct GoogleClient: Codable {
         }
         return GoogleClient(clientID: installed.client_id, clientSecret: installed.client_secret ?? "")
     }
+
+    static func bundled() -> GoogleClient? {
+        guard let url = Bundle.main.url(forResource: "google-client", withExtension: "json") else { return nil }
+        return try? imported(from: url)
+    }
 }
 
 enum MailSorterError: LocalizedError {
