@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mailcat privacy policy</title>
+  <meta name="description" content="What Mailcat reads in Gmail, how it uses and stores that data, and how to disconnect and remove it.">
+  <link rel="canonical" href="https://neonat.github.io/mailcat/privacy.html">
+  <link rel="icon" href="media/icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <a class="brand" href="./"><img src="media/icon.png" width="44" height="44" alt=""> Mailcat</a>
+    <nav aria-label="Main"><a href="./">Home</a><a href="https://github.com/Neonat/mailcat">GitHub ↗</a></nav>
+  </header>
+  <main class="policy">
+    <p class="eyebrow">Effective 14 December 2026</p>
+    <h1>Mailcat privacy policy</h1>
+    <p class="intro">Mailcat is a Mac app for reviewing old email across Gmail accounts. It connects directly to Google and sorts messages on your Mac. The developer has no server that receives your mail or sign-in tokens.</p>
+
+    <h2>What Mailcat reads and why</h2>
+    <p>You sign in with Google through your browser. Google handles your password. Mailcat receives tokens for the session and reads your Gmail address to show which account you’re sorting.</p>
+    <p>When you choose <strong>Scan mail</strong>, Mailcat requests message and conversation IDs, labels, dates, size estimates, sender, subject, mailing list headers and short snippets when available. It uses these details to group messages, suggest mail for review and flag messages to protect. It does not download full message bodies or attachments.</p>
+
+    <h2>What Mailcat can change</h2>
+    <p>Mailcat requests Google’s <a href="https://developers.google.com/workspace/gmail/api/auth/scopes">gmail.modify permission</a> so you can apply labels and move reviewed messages to Trash. Read-only access would prevent these actions. Google includes the ability to compose and send mail in this permission. Mailcat has no feature to compose or send email.</p>
+    <p>Scanning changes nothing. <strong>Keep</strong> and <strong>Set aside</strong> apply the <code>Mail Sorter/Keep</code> and <code>Mail Sorter/Review</code> labels in Gmail. Before moving selected mail to Trash, Mailcat requires your confirmation and checks the current labels and conversation size again. It never permanently deletes messages or empties Trash.</p>
+
+    <h2>Storage, retention and removal</h2>
+    <ul>
+      <li><strong>Session data.</strong> The app holds tokens, account addresses and scan results in memory. Disconnect the account in Mailcat to remove it from the session. Quit Mailcat to clear all sessions and previews. Your browser may still be signed in to Google.</li>
+      <li><strong>Saved rules.</strong> Your settings, including sender addresses or domains you enter, stay on your Mac until you change or remove them. To reset them, quit Mailcat and delete <code>~/Library/Application Support/MailSorter/preferences.json</code> using Finder’s Go to Folder command.</li>
+      <li><strong>Google access.</strong> To revoke Mailcat’s permission, remove its connection in your <a href="https://myaccount.google.com/connections">Google Account</a>. Repeat for each connected account.</li>
+      <li><strong>Changes in Gmail.</strong> Disconnecting or uninstalling Mailcat leaves labels and Trash actions in Gmail. You can remove labels in Gmail and restore messages while they remain in Trash. Google’s retention rules apply.</li>
+    </ul>
+
+    <h2>Security and sharing</h2>
+    <p>Mailcat uses encrypted HTTPS connections for Google API requests. It sends Google the requests needed to sign you in, run your chosen scan and perform your selected actions. It does not share Google user data with other services or the developer, sell it, use it for advertising or train AI models on it. Mailcat includes no analytics or advertising SDKs.</p>
+    <p>Mailcat’s use and transfer of information received from Google APIs follows the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including its Limited Use requirements.</p>
+
+    <h2>This website and support</h2>
+    <p>This website has no sign-in form or analytics. <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages">GitHub Pages</a> hosts it and logs visitor IP addresses for security. GitHub also hosts the demo, which uses fictional mail.</p>
+    <p>For a general privacy question, <a href="https://github.com/Neonat/mailcat/issues">contact the developer on GitHub</a>. Issues are public. Leave out addresses, mail, screenshots of your inbox and credentials. For private questions, use the developer contact shown on Google’s Mailcat consent screen.</p>
+  </main>
+  <footer><a href="./">Back to Mailcat</a><a href="https://github.com/Neonat/mailcat">Source code</a></footer>
+</body>
+</html>
