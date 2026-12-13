@@ -3,6 +3,18 @@ import XCTest
 @testable import MailSorter
 
 final class IntegrationTests: XCTestCase {
+    @MainActor
+    func testGoogleTokensStayInTheCurrentSession() throws {
+        let firstSession = SessionTokens()
+        firstSession.saveRefreshToken("test-token", for: "user@example.com")
+        XCTAssertEqual(try firstSession.refreshToken(for: "user@example.com"), "test-token")
+
+        let nextSession = SessionTokens()
+        XCTAssertThrowsError(try nextSession.refreshToken(for: "user@example.com"))
+        firstSession.remove("user@example.com")
+        XCTAssertThrowsError(try firstSession.refreshToken(for: "user@example.com"))
+    }
+
     func testLoopbackCallbackAcceptsMatchingState() async throws {
         let callback = try LoopbackCallbackServer()
         let codeTask = Task { try await callback.receive(expectedState: "expected-state", timeout: 5) }

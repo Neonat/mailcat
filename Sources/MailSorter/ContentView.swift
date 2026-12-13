@@ -171,13 +171,13 @@ struct ContentView: View {
         } message: {
             Text("Only these reviewed messages will be moved. Mail Sorter rechecks protection rules first. Gmail keeps them in Trash for recovery.")
         }
-        .alert("Remove account from Mail Sorter?", isPresented: $confirmRemove) {
+        .alert("Disconnect this account?", isPresented: $confirmRemove) {
             if case .account(let account) = model.destination {
-                Button("Remove \(account)", role: .destructive) { model.removeAccount(account) }
+                Button("Disconnect \(account)", role: .destructive) { model.removeAccount(account) }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("The saved token and local account entry will be removed. Gmail messages and labels stay as they are.")
+            Text("This session's connection will be removed. Gmail messages and labels stay as they are.")
         }
     }
 
@@ -245,7 +245,7 @@ struct ContentView: View {
                     .disabled(model.client == nil || model.isWorking)
                 if case .account = model.destination {
                     Divider()
-                    Button("Remove selected account…", role: .destructive) { confirmRemove = true }
+                    Button("Disconnect selected account…", role: .destructive) { confirmRemove = true }
                         .disabled(model.isWorking)
                 }
             } label: {
@@ -270,7 +270,7 @@ struct ContentView: View {
             ContentUnavailableView {
                 Label("Ready to sort your mail?", systemImage: "envelope.badge")
             } description: {
-                Text("Sign in through your browser. Mail Sorter only scans when you choose Scan mail, and it never moves messages to Trash on its own.")
+                Text("Sign in through your browser for this session. Mail Sorter only scans when you choose Scan mail, and it never moves messages to Trash on its own.")
             } actions: {
                 Button("Sign in with Google") { model.connectAccount() }
                     .buttonStyle(.borderedProminent)

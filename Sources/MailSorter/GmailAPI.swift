@@ -78,11 +78,20 @@ actor GmailAPI {
     }
 
     private let client: GoogleClient
+    private let sessions: SessionTokens
     private var accessTokens: [String: AccessToken] = [:]
     private var refreshTasks: [String: Task<AccessToken, Error>] = [:]
     private let base = "https://gmail.googleapis.com/gmail/v1/users/me"
 
-    init(client: GoogleClient) { self.client = client }
+    init(client: GoogleClient, sessions: SessionTokens) {
+        self.client = client
+        self.sessions = sessions
+    }
+
+    func useAccessToken(_ token: String, expiresIn: Int, for account: String) {
+        accessTokens[account] = AccessToken(value: token,
+                                            expiresAt: Date().addingTimeInterval(Double(expiresIn)))
+    }
 
     static func profile(accessToken: String) async throws -> GmailProfile {
         var request = URLRequest(url: URL(string: "https://gmail.googleapis.com/gmail/v1/users/me/profile")!)
@@ -153,11 +162,12 @@ actor GmailAPI {
         }
         if let task = refreshTasks[account] { return try await task.value.value }
         let client = self.client
+        let sessions = self.sessions
         let task = Task<AccessToken, Error> {
-            let refreshToken = try TokenStore().refreshToken(for: account)
+            let refreshToken = try await sessions.refreshToken(for: account)
             let response = try await GoogleAuth.refresh(client: client, refreshToken: refreshToken)
             if let replacement = response.refresh_token {
-                try TokenStore().saveRefreshToken(replacement, for: account)
+                await sessions.saveRefreshToken(replacement, for: account)
             }
             return AccessToken(value: response.access_token,
                                expiresAt: Date().addingTimeInterval(Double(response.expires_in)))

@@ -4,7 +4,7 @@ Mail Sorter is a native macOS app for cleaning up a backlog across multiple Gmai
 
 The pixel-art cat logo is in `Assets/mail-sorter-logo-cat-slim.png`. Earlier logo concepts remain alongside it in `Assets`. The build script packages the cat as the Mac app icon.
 
-The app connects directly to Google from your Mac. It has no ChatGPT connection, hosted backend, analytics, or email-content database. It keeps the current scan in memory, stores rules and account names in `~/Library/Application Support/MailSorter`, and stores Gmail refresh tokens in your macOS Keychain.
+The app connects directly to Google from your Mac. It has no ChatGPT connection, hosted backend, analytics, or email-content database. It keeps the current scan and Google sign-in tokens in memory. Rules are stored in `~/Library/Application Support/MailSorter`. Mail Sorter does not use macOS Keychain or request your Mac login password.
 
 ## Build and run
 
@@ -21,7 +21,9 @@ The app is signed locally with an ad hoc signature. The first launch may require
 
 ## Sign in
 
-Open a configured build and choose **Sign in with Google**. Google sign-in opens in your normal browser and returns to the app through `127.0.0.1` on a temporary local port. Choose **Add Google account** to connect another account. Signing in does not start a scan or change mail.
+Open a configured build and choose **Sign in with Google**. Google sign-in opens in your normal browser and returns to the app through `127.0.0.1` on a temporary local port. Choose **Add Google account** to connect another account. Signing in does not start a scan or change mail. Connections last only until you quit the app, so sign in through Google again on the next launch. Google may ask for your Google account password in the browser if you are not already signed in there; Mail Sorter does not see that password.
+
+Earlier builds saved a Google sign-in token in the login Keychain. This build ignores that old item and leaves it untouched. If you want to remove it yourself, open Keychain Access and search for `local.mail-sorter.gmail-refresh`.
 
 ## For builders: configure Google sign-in once
 

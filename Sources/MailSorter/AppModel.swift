@@ -107,17 +107,17 @@ final class AppModel: ObservableObject {
     @Published private(set) var completedMutationCount = 0
 
     private let store = LocalStore()
+    private let sessions = SessionTokens()
     private var api: GmailAPI?
     private var labelsByAccount: [String: [String: String]] = [:]
     private var scanTask: Task<Void, Never>?
 
     init() {
         client = GoogleClient.bundled() ?? store.loadClient()
-        accounts = store.loadAccounts()
+        accounts = []
         preferences = store.loadPreferences()
-        if let client { api = GmailAPI(client: client) }
-        status = client == nil ? "Google sign-in is unavailable in this build." :
-            (accounts.isEmpty ? "Sign in with Google to begin." : "Ready to scan \(accounts.count) account\(accounts.count == 1 ? "" : "s").")
+        if let client { api = GmailAPI(client: client, sessions: sessions) }
+        status = client == nil ? "Google sign-in is unavailable in this build." : "Sign in with Google to begin."
     }
 
     var selectedAccounts: [String] {
@@ -141,16 +141,20 @@ final class AppModel: ObservableObject {
             do {
                 let connected = try await GoogleAuth.connect(client: client)
                 guard let refresh = connected.token.refresh_token else {
-                    throw MailSorterError.message("Google did not provide a reusable sign-in token. Try connecting again.")
+                    throw MailSorterError.message("Google did not provide a token for this session. Try connecting again.")
                 }
-                try TokenStore().saveRefreshToken(refresh, for: connected.email)
+                sessions.saveRefreshToken(refresh, for: connected.email)
+                if let api {
+                    await api.useAccessToken(connected.token.access_token,
+                                             expiresIn: connected.token.expires_in,
+                                             for: connected.email)
+                }
                 if !accounts.contains(connected.email) {
                     accounts.append(connected.email)
                     accounts.sort()
-                    try store.saveAccounts(accounts)
                 }
                 destination = .account(connected.email)
-                status = "Connected \(connected.email). Choose Scan mail to preview the backlog."
+                status = "Connected \(connected.email) for this session. Choose Scan mail to preview the backlog."
             } catch {
                 errorMessage = error.localizedDescription
                 status = "Account connection failed."
@@ -160,19 +164,14 @@ final class AppModel: ObservableObject {
 
     func removeAccount(_ account: String) {
         guard !isWorking else { return }
-        do {
-            try TokenStore().remove(account)
-            accounts.removeAll { $0 == account }
-            try store.saveAccounts(accounts)
-            messages.removeAll { $0.account == account }
-            labelsByAccount[account] = nil
-            if case .account(let selected) = destination, selected == account { destination = .all }
-            if let client { api = GmailAPI(client: client) }
-            status = "Removed \(account) from this app."
-            errorMessage = nil
-        } catch {
-            errorMessage = error.localizedDescription
-        }
+        sessions.remove(account)
+        accounts.removeAll { $0 == account }
+        messages.removeAll { $0.account == account }
+        labelsByAccount[account] = nil
+        if case .account(let selected) = destination, selected == account { destination = .all }
+        if let client { api = GmailAPI(client: client, sessions: sessions) }
+        status = "Disconnected \(account) from this session."
+        errorMessage = nil
     }
 
     func savePreferences(_ updated: SortPreferences) {
