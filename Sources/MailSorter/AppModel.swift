@@ -20,6 +20,7 @@ final class AppModel: ObservableObject {
     @Published var scannedCount = 0
     @Published var status = "Sign in with Google to begin."
     @Published var errorMessage: String?
+    @Published private(set) var successfulStageCount = 0
 
     private let store = LocalStore()
     private var api: GmailAPI?
@@ -280,7 +281,9 @@ final class AppModel: ObservableObject {
             reassess()
             isWorking = false
             switch kind {
-            case .stage: status = "Staged \(completed.formatted()) messages under \(MailLabel.review)."
+            case .stage:
+                status = "Staged \(completed.formatted()) messages for review. Nothing was deleted."
+                if completed > 0 { successfulStageCount += 1 }
             case .keep: status = "Marked \(completed.formatted()) messages to keep."
             case .trash: status = "Moved \(completed.formatted()) reviewed messages to Gmail Trash."
             }

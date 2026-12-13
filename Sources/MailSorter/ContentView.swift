@@ -92,6 +92,11 @@ struct ContentView: View {
         .onChange(of: model.messages.count) {
             selectedIDs.formIntersection(Set(model.messages.map(\.id)))
         }
+        .onChange(of: model.successfulStageCount) {
+            filter = .staged
+            search = ""
+            selectedIDs = []
+        }
         .alert("Stage suggested messages?", isPresented: $confirmStageAll) {
             Button("Stage \(suggestedIDs.count.formatted())") { model.stage(suggestedIDs) }
             Button("Cancel", role: .cancel) {}
@@ -330,7 +335,17 @@ struct ContentView: View {
         .overlay {
             if visible.isEmpty && !model.isWorking {
                 if search.isEmpty {
-                    ContentUnavailableView("No messages in \(filter.rawValue)", systemImage: "tray")
+                    if filter == .suggested, !scoped.filter({ $0.assessment.kind == .staged }).isEmpty {
+                        ContentUnavailableView {
+                            Label("No suggestions left", systemImage: "tray")
+                        } description: {
+                            Text("Staged messages are in Review label. Nothing was deleted.")
+                        } actions: {
+                            Button("View Review label") { filter = .staged }
+                        }
+                    } else {
+                        ContentUnavailableView("No messages in \(filter.rawValue)", systemImage: "tray")
+                    }
                 } else {
                     ContentUnavailableView.search(text: search)
                 }

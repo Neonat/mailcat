@@ -39,7 +39,7 @@ A source build without `Config/google-client.json` shows a plain “Google sign-
 2. Start with **Suggested**. The initial rule suggests older promotions, social/forum notifications, and mailing-list messages. Starred, important, sent, draft, conversation, and likely transactional messages are protected in the preview. The rules are heuristics, so inspect anything you plan to delete.
 3. Use **Rules** to set always-keep senders, senders to suggest, and the age threshold. You can enter one address (`person@example.com`) or domain (`example.com`) per line. Saving rules updates the current preview.
 4. Select messages and choose **Stage selected**, or choose **Stage shown suggestions**. The app adds `Mail Sorter/Review` in Gmail. It does not archive, mark read, or delete the messages.
-5. Switch to **Review label**, inspect messages, and choose **Move reviewed to Trash…** for selected items. You can choose **Keep selected** at any point; that adds `Mail Sorter/Keep` and removes the review label. Gmail Trash provides the normal recovery window.
+5. After staging, the app opens **Review label** automatically. Inspect messages and choose **Move reviewed to Trash…** for selected items. You can choose **Keep selected** at any point; that adds `Mail Sorter/Keep` and removes the review label. Gmail Trash provides the normal recovery window.
 
 The `gmail.modify` scope is required to label and move messages to Trash. The app does not request the broader `mail.google.com` scope or permanently delete messages. [Google’s Gmail API documentation](https://developers.google.com/workspace/gmail/api/auth/scopes) describes the scope.
 
