@@ -113,7 +113,7 @@ final class AppModel: ObservableObject {
     private var scanTask: Task<Void, Never>?
 
     init() {
-        client = GoogleClient.bundled() ?? store.loadClient()
+        client = GoogleClient.configured(local: store.loadClient())
         accounts = []
         preferences = store.loadPreferences()
         if let client { api = GmailAPI(client: client, sessions: sessions) }

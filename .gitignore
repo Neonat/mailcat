@@ -4,3 +4,8 @@ dist/
 google-client*.json
 credentials*.json
 Config/google-client.json
+Config/*.plist
+client_*.plist
+client_secret*.json
+*.p8
+*.p12

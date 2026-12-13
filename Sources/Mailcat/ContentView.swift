@@ -285,17 +285,21 @@ struct ContentView: View {
             ContentUnavailableView {
                 Label("Google sign-in unavailable", systemImage: "person.crop.circle.badge.exclamationmark")
             } description: {
-                Text("This copy of Mailcat needs its Google connection configured before you can sign in.")
+                Text("This copy is missing its sign-in settings. Check that you have the complete Mailcat app.")
+            } actions: {
+                Link("Sign-in help", destination: URL(string: "https://github.com/Neonat/mailcat/blob/main/docs/google-sign-in.md#troubleshooting")!)
             }
         } else if model.accounts.isEmpty {
             ContentUnavailableView {
                 Label("Ready to sort your mail?", systemImage: "envelope.badge")
             } description: {
-                Text("Sign in through your browser for this session. Mailcat only scans when you choose Scan mail, and it never moves messages to Trash on its own.")
+                Text("Sign in for this session. When you choose Scan mail, Mailcat sorts headers and previews on your Mac. You choose what to label and confirm every move to Trash. Google includes sending in this permission, but Mailcat never sends email.")
+                    .frame(maxWidth: 450)
             } actions: {
                 Button("Sign in with Google") { model.connectAccount() }
                     .buttonStyle(.borderedProminent)
                     .disabled(model.isWorking)
+                Link("Privacy policy", destination: URL(string: "https://neonat.github.io/mailcat/privacy.html")!)
             }
         } else if model.messages.isEmpty && !model.isWorking {
             ContentUnavailableView {

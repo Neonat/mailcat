@@ -4,7 +4,9 @@
 
 Mailcat helps you sort old mail across multiple Gmail accounts on your Mac. Review messages by sender, mailing list, or subject. **Mailcat never moves mail to Trash without your confirmation.**
 
-[Build from source](#build-from-source) · [Review mail](#review-mail) · [Privacy](#privacy-and-permissions) · [Get help](#get-help)
+**Private testing** · If you have the configured Mac app, choose **Sign in with Google**. You don’t need a Google Cloud project. Public downloads aren’t available yet.
+
+[Review mail](#review-mail) · [Privacy policy](https://neonat.github.io/mailcat/privacy.html) · [Build from source](#build-from-source) · [Get help](#get-help)
 
 https://github.com/user-attachments/assets/862f583b-a756-4e77-b0bb-24c617e41397
 
@@ -33,7 +35,7 @@ You'll need **macOS 14 or later** and **Swift 6** through Xcode or the Xcode Com
    mkdir -p Config
    ```
 
-2. [Set up Google sign-in](docs/google-sign-in.md). Save the client file as `Config/google-client.json`. A fresh build can launch without this file, but sign-in will be unavailable.
+2. For a personal source build, [set up a development client](docs/google-sign-in.md). Save it as `Config/google-client.json`. Without a client you can launch the app and run tests, but sign-in is unavailable.
 
 3. Build and open the app.
 
@@ -41,6 +43,8 @@ You'll need **macOS 14 or later** and **Swift 6** through Xcode or the Xcode Com
    Scripts/build-app.sh
    open dist/Mailcat.app
    ```
+
+Keep this development copy private. It includes your client file. Maintainers can [build a separate distribution package](docs/release.md).
 
 ## Review mail
 
@@ -96,6 +100,8 @@ Mailcat connects directly to Google. It has no hosted backend or analytics. It s
 | Rules | Mailcat saves them in `~/Library/Application Support/MailSorter/preferences.json`. |
 
 Mailcat requests [`gmail.modify`](https://developers.google.com/workspace/gmail/api/auth/scopes) to read mail, apply labels, and move reviewed messages to Trash. Google also allows sending with this permission. Mailcat has no send function.
+
+To revoke access, remove Mailcat in your [Google Account](https://myaccount.google.com/connections). See the [privacy policy](https://neonat.github.io/mailcat/privacy.html) for storage and removal details.
 
 ## Development
 

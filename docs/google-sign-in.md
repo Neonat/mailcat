@@ -1,8 +1,8 @@
-# Set up Google sign-in for Mailcat
+# Google sign-in for Mailcat
 
-Follow this guide once if you [build Mailcat from source](../README.md#build-from-source). The Google client file identifies the app. Each account owner still signs in through Google.
+If you have the configured Mac app, choose **Sign in with Google**, finish in your browser and [start your first scan](../README.md#review-mail). You don’t need a Cloud project. During private testing, only invited Google accounts can sign in.
 
-If your copy already shows **Sign in with Google**, [start your first scan](../README.md#review-mail).
+The setup steps below are for people who [build a development copy from source](../README.md#build-from-source). For a distribution build, see the [release guide](release.md).
 
 ## Configure your Google project
 
@@ -29,10 +29,10 @@ Choose **Sign in with Google**. After Google returns you to Mailcat, your email 
 
 | Symptom | What to check |
 | --- | --- |
-| **Google sign-in unavailable** | Check the path `Config/google-client.json` and the **Desktop app** client type. Rebuild after adding or replacing the file. |
-| Google blocks a second account | Check the project's [audience and test users](https://support.google.com/cloud/answer/15549945?hl=en). For a Personal project, create a separate External project. |
+| **Google sign-in unavailable** | For a configured app, get a complete copy from the maintainer. For a source build, check `Config/google-client.json` and the **Desktop app** client type, then rebuild. |
+| Google blocks an account | Use an invited address during private testing. If you built from source, check your project’s [audience and test users](https://support.google.com/cloud/answer/15549945?hl=en). |
 | Google warns about an unverified app | Check that you recognize the project and requested permission before you continue. A Workspace administrator can restrict Gmail access. |
-| The browser cannot return to Mailcat | Keep Mailcat open during sign-in. Google's [desktop sign-in flow](https://developers.google.com/identity/protocols/oauth2/native-app) uses a temporary port on `127.0.0.1` on your Mac. |
+| The browser cannot return to Mailcat | Keep the same copy of Mailcat open during sign-in. The configured app uses a macOS sign-in session. Only the development build uses a temporary port on `127.0.0.1`. |
 | Mailcat asks you to sign in again | Quitting clears the session. For an External project in Testing, [Google also expires test access after seven days](https://support.google.com/cloud/answer/15549945?hl=en). |
 
 ### Upgrading from Mail Sorter

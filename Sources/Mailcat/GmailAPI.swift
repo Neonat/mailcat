@@ -115,7 +115,7 @@ actor GmailAPI {
     static func profile(accessToken: String) async throws -> GmailProfile {
         var request = URLRequest(url: URL(string: "https://gmail.googleapis.com/gmail/v1/users/me/profile")!)
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await GoogleAuth.session.data(for: request)
         guard let http = response as? HTTPURLResponse else {
             throw MailcatError.message("Gmail did not return an HTTP response.")
         }
@@ -230,7 +230,7 @@ actor GmailAPI {
             request.httpBody = body
             request.setValue("Bearer \(try await token(for: account))", forHTTPHeaderField: "Authorization")
             if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await GoogleAuth.session.data(for: request)
             guard let http = response as? HTTPURLResponse else {
                 throw MailcatError.message("Gmail did not return an HTTP response.")
             }

@@ -1,8 +1,16 @@
 import Foundation
 
 struct GoogleClient: Codable {
+    static let releaseBundleID = "io.github.neonat.mailcat"
     let clientID: String
     let clientSecret: String
+    let callbackScheme: String?
+
+    init(clientID: String, clientSecret: String = "", callbackScheme: String? = nil) {
+        self.clientID = clientID
+        self.clientSecret = clientSecret
+        self.callbackScheme = callbackScheme
+    }
 
     private struct FileFormat: Decodable {
         struct Installed: Decodable {
@@ -22,9 +30,27 @@ struct GoogleClient: Codable {
         return GoogleClient(clientID: installed.client_id, clientSecret: installed.client_secret ?? "")
     }
 
-    static func bundled() -> GoogleClient? {
-        guard let url = Bundle.main.url(forResource: "google-client", withExtension: "json") else { return nil }
-        return try? imported(from: url)
+    static func configured(in bundle: Bundle = .main, local: @autoclosure () -> GoogleClient?) -> GoogleClient? {
+        let info = bundle.infoDictionary ?? [:]
+        if bundle.bundleIdentifier == releaseBundleID || info["GIDClientID"] != nil {
+            // A damaged distribution build must never borrow a developer's OAuth project.
+            return native(info: info)
+        }
+        if let url = bundle.url(forResource: "google-client", withExtension: "json"),
+           let client = try? imported(from: url) { return client }
+        return local()
+    }
+
+    static func native(info: [String: Any]) -> GoogleClient? {
+        guard info["CFBundleIdentifier"] as? String == releaseBundleID,
+              let id = info["GIDClientID"] as? String,
+              id.range(of: #"^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com\z"#,
+                       options: .regularExpression) != nil,
+              let types = info["CFBundleURLTypes"] as? [[String: Any]] else { return nil }
+        let scheme = id.split(separator: ".").reversed().joined(separator: ".")
+        guard types.contains(where: { ($0["CFBundleURLSchemes"] as? [String])?.contains(scheme) == true })
+        else { return nil }
+        return GoogleClient(clientID: id, callbackScheme: scheme)
     }
 }
 
