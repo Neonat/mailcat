@@ -7,6 +7,90 @@ enum SidebarDestination: Hashable {
     case rules
 }
 
+private enum TrashOutcome: Sendable {
+    case moved(String)
+    case skipped(String)
+}
+
+private func moveReviewedMessageToTrash(
+    _ item: MailMessage,
+    api: any GmailMessageAccess,
+    reviewLabelID: String,
+    keepLabelID: String?,
+    preferences: SortPreferences,
+    conversationSize: Int
+) async -> TrashOutcome {
+    do {
+        let current = try await api.getMessage(account: item.account, id: item.gmailID)
+        let labels = Set(current.labelIds ?? [])
+        guard labels.contains(reviewLabelID) else {
+            return .skipped("\(item.subject): review label was removed")
+        }
+        var latest = item
+        latest.labelIDs = labels
+        let assessment = MailClassifier.assess(
+            latest, preferences: preferences, reviewLabelID: nil,
+            keepLabelID: keepLabelID, conversationSize: conversationSize
+        )
+        guard assessment.kind == .suggested || assessment.kind == .other else {
+            return .skipped("\(item.subject): \(assessment.reason); kept out of Trash")
+        }
+        try await api.trash(account: item.account, id: item.gmailID)
+        return .moved(item.id)
+    } catch {
+        return .skipped("\(item.subject): \(error.localizedDescription)")
+    }
+}
+
+struct TrashBatchResult: Sendable {
+    var movedIDs: Set<String> = []
+    var failures: [String] = []
+}
+
+@MainActor
+func moveReviewedBatch(
+    _ items: [MailMessage],
+    api: any GmailMessageAccess,
+    reviewLabelID: String,
+    keepLabelID: String?,
+    preferences: SortPreferences,
+    conversationSizes: [String: Int],
+    maxConcurrent: Int = 4,
+    onProgress: @escaping @MainActor (Int) -> Void
+) async -> TrashBatchResult {
+    var result = TrashBatchResult()
+    let worker: @Sendable (MailMessage) async -> TrashOutcome = { item in
+        await moveReviewedMessageToTrash(
+            item, api: api, reviewLabelID: reviewLabelID, keepLabelID: keepLabelID,
+            preferences: preferences,
+            conversationSize: conversationSizes[item.account + ":" + item.threadID, default: 1]
+        )
+    }
+    await withTaskGroup(of: TrashOutcome.self) { group in
+        let concurrency = min(max(1, maxConcurrent), items.count)
+        var nextIndex = 0
+        for item in items.prefix(concurrency) {
+            group.addTask { await worker(item) }
+            nextIndex += 1
+        }
+        var checked = 0
+        for await outcome in group {
+            switch outcome {
+            case .moved(let id): result.movedIDs.insert(id)
+            case .skipped(let reason): result.failures.append(reason)
+            }
+            checked += 1
+            onProgress(checked)
+            if nextIndex < items.count {
+                let next = items[nextIndex]
+                group.addTask { await worker(next) }
+                nextIndex += 1
+            }
+        }
+    }
+    return result
+}
+
 @MainActor
 final class AppModel: ObservableObject {
     @Published var client: GoogleClient?
@@ -227,9 +311,14 @@ final class AppModel: ObservableObject {
         guard !selected.isEmpty else { return }
         isWorking = true
         errorMessage = nil
+        if kind == .trash {
+            status = "Moving to Trash: 0 of \(selected.count.formatted()) checked…"
+        }
         Task {
             var completed = 0
             var failures: [String] = []
+            var movedIDs: Set<String> = []
+            var checked = 0
             let conversationSizes = Dictionary(grouping: messages, by: { $0.account + ":" + $0.threadID })
                 .mapValues(\.count)
             for (account, items) in Dictionary(grouping: selected, by: \.account) {
@@ -257,39 +346,32 @@ final class AppModel: ObservableObject {
                         }
                         completed += items.count
                     case .trash:
-                        guard let review = labelsByAccount[account]?[MailLabel.review] else { continue }
-                        for item in items {
-                            do {
-                                let current = try await api.getMessage(account: account, id: item.gmailID)
-                                let labels = Set(current.labelIds ?? [])
-                                var latest = item
-                                latest.labelIDs = labels
-                                let currentAssessment = MailClassifier.assess(
-                                    latest, preferences: preferences, reviewLabelID: nil,
-                                    keepLabelID: labelsByAccount[account]?[MailLabel.keep],
-                                    conversationSize: conversationSizes[account + ":" + item.threadID, default: 1]
-                                )
-                                guard labels.contains(review) else {
-                                    failures.append("\(item.subject): review label was removed")
-                                    continue
-                                }
-                                guard currentAssessment.kind == .suggested || currentAssessment.kind == .other else {
-                                    failures.append("\(item.subject): \(currentAssessment.reason); kept out of Trash")
-                                    continue
-                                }
-                                try await api.trash(account: account, id: item.gmailID)
-                                messages.removeAll { $0.id == item.id }
-                                completed += 1
-                                status = "Moved \(completed.formatted()) to Trash…"
-                            } catch {
-                                failures.append("\(item.subject): \(error.localizedDescription)")
+                        guard let review = labelsByAccount[account]?[MailLabel.review] else {
+                            failures.append("\(account): Review label is unavailable. Scan again.")
+                            checked += items.count
+                            continue
+                        }
+                        let result = await moveReviewedBatch(
+                            items, api: api, reviewLabelID: review,
+                            keepLabelID: labelsByAccount[account]?[MailLabel.keep],
+                            preferences: preferences, conversationSizes: conversationSizes
+                        ) { accountChecked in
+                            let totalChecked = checked + accountChecked
+                            let updateEvery = max(1, (selected.count + 19) / 20)
+                            if totalChecked % updateEvery == 0 || accountChecked == items.count {
+                                self.status = "Moving to Trash: \(totalChecked.formatted()) of \(selected.count.formatted()) checked…"
                             }
                         }
+                        checked += items.count
+                        movedIDs.formUnion(result.movedIDs)
+                        completed += result.movedIDs.count
+                        failures.append(contentsOf: result.failures)
                     }
                 } catch {
                     failures.append("\(account): \(error.localizedDescription)")
                 }
             }
+            if !movedIDs.isEmpty { messages.removeAll { movedIDs.contains($0.id) } }
             reassess()
             isWorking = false
             switch kind {

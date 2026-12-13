@@ -5,7 +5,7 @@ enum MailLabel {
     static let keep = "Mail Sorter/Keep"
 }
 
-struct SortPreferences: Codable, Equatable {
+struct SortPreferences: Codable, Equatable, Sendable {
     var keepSenders: [String] = []
     var reviewSenders: [String] = []
     var minimumAgeDays = 30
@@ -17,7 +17,7 @@ struct SortPreferences: Codable, Equatable {
     }
 }
 
-enum AssessmentKind: String, CaseIterable, Identifiable {
+enum AssessmentKind: String, CaseIterable, Identifiable, Sendable {
     case suggested = "Suggested"
     case staged = "For review"
     case kept = "Kept"
@@ -27,12 +27,12 @@ enum AssessmentKind: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-struct Assessment: Equatable {
+struct Assessment: Equatable, Sendable {
     let kind: AssessmentKind
     let reason: String
 }
 
-struct MailMessage: Identifiable {
+struct MailMessage: Identifiable, Sendable {
     let account: String
     let gmailID: String
     let threadID: String

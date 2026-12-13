@@ -22,9 +22,9 @@ struct GmailLabelPage: Decodable {
     let labels: [GmailLabel]?
 }
 
-struct GmailMetadata: Decodable {
-    struct Payload: Decodable {
-        struct Header: Decodable {
+struct GmailMetadata: Decodable, Sendable {
+    struct Payload: Decodable, Sendable {
+        struct Header: Decodable, Sendable {
             let name: String
             let value: String
         }
@@ -53,6 +53,11 @@ struct GmailMetadata: Decodable {
             listUnsubscribe: headers["list-unsubscribe"] != nil
         )
     }
+}
+
+protocol GmailMessageAccess: Sendable {
+    func getMessage(account: String, id: String) async throws -> GmailMetadata
+    func trash(account: String, id: String) async throws
 }
 
 struct GmailHTTPError: LocalizedError {
@@ -196,6 +201,8 @@ actor GmailAPI {
         throw MailSorterError.message("Gmail request failed after retries.")
     }
 }
+
+extension GmailAPI: GmailMessageAccess {}
 
 extension Array {
     func chunks(of size: Int) -> [[Element]] {

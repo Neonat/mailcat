@@ -22,9 +22,14 @@ private enum MessageFilter: String, CaseIterable, Identifiable {
     }
 }
 
-private struct SenderKey: Hashable {
+private struct SenderKey: Hashable, Comparable {
     let account: String
     let address: String
+
+    static func < (lhs: SenderKey, rhs: SenderKey) -> Bool {
+        if lhs.address != rhs.address { return lhs.address < rhs.address }
+        return lhs.account < rhs.account
+    }
 }
 
 private struct SenderGroup: Identifiable {
@@ -87,10 +92,7 @@ struct ContentView: View {
             SenderKey(account: $0.account, address: $0.senderAddress)
         }
         .map { SenderGroup(id: $0.key, messages: $0.value) }
-        .sorted {
-            if $0.messages.count != $1.messages.count { return $0.messages.count > $1.messages.count }
-            return $0.id.address.localizedCaseInsensitiveCompare($1.id.address) == .orderedAscending
-        }
+        .sorted { $0.id < $1.id }
     }
 
     private var activeGroup: SenderGroup? {
@@ -385,7 +387,7 @@ struct ContentView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Text("\(senderGroups.count.formatted()) senders")
+                Text("A–Z · \(senderGroups.count.formatted()) senders")
                     .font(.callout.monospacedDigit())
                     .foregroundStyle(.secondary)
                 if filter == .suggested,
@@ -433,7 +435,12 @@ struct ContentView: View {
                 .onAppear { selectedSender = activeGroup?.id }
                 .onChange(of: senderGroups.map(\.id)) {
                     if !senderGroups.contains(where: { $0.id == selectedSender }) {
-                        selectedSender = senderGroups.first?.id
+                        if let selectedSender {
+                            self.selectedSender = senderGroups.first(where: { $0.id > selectedSender })?.id
+                                ?? senderGroups.last?.id
+                        } else {
+                            selectedSender = senderGroups.first?.id
+                        }
                     }
                 }
             }
