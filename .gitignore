@@ -1,0 +1,5 @@
+.build/
+dist/
+*.xcuserstate
+google-client*.json
+credentials*.json
