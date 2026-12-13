@@ -42,6 +42,7 @@ private struct SenderGroup: Identifiable {
 struct ContentView: View {
     @StateObject private var model = AppModel()
     @State private var filter: MessageFilter = .suggested
+    @State private var categoryFilter: GmailCategoryFilter = .all
     @State private var search = ""
     @State private var selectedIDs: Set<String> = []
     @State private var selectedSender: SenderKey?
@@ -63,6 +64,7 @@ struct ContentView: View {
     private var visible: [MailMessage] {
         scoped.filter { message in
             (filter.kind == nil || message.assessment.kind == filter.kind) &&
+            categoryFilter.includes(message) &&
             (search.isEmpty || [message.from, message.subject, message.snippet, message.assessment.reason]
                 .contains { $0.localizedCaseInsensitiveContains(search) })
         }
@@ -129,6 +131,7 @@ struct ContentView: View {
         }
         .onChange(of: model.destination) { selectedIDs = []; search = "" }
         .onChange(of: filter) { selectedIDs = []; search = "" }
+        .onChange(of: categoryFilter) { selectedIDs = [] }
         .onChange(of: search) { selectedIDs = [] }
         .onChange(of: selectedSender) { selectedIDs = [] }
         .onChange(of: model.messages.count) {
@@ -319,7 +322,8 @@ struct ContentView: View {
     private func countView(_ title: String, kind: AssessmentKind, target: MessageFilter) -> some View {
         Button { filter = target } label: {
             VStack(alignment: .leading, spacing: 2) {
-                Text(scoped.filter { $0.assessment.kind == kind }.count.formatted())
+                Text(scoped.filter { $0.assessment.kind == kind && categoryFilter.includes($0) }
+                    .count.formatted())
                     .font(.title3.weight(.semibold).monospacedDigit())
                 Text(title).font(.caption).foregroundStyle(.secondary)
             }
@@ -349,6 +353,15 @@ struct ContentView: View {
                     .font(.callout.monospacedDigit())
                     .foregroundStyle(.secondary)
             }
+            HStack(spacing: 8) {
+                Text("Gmail category")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                ForEach(GmailCategoryFilter.allCases) { option in
+                    categoryButton(option)
+                }
+                Spacer()
+            }
             if !isReviewQueue {
                 HStack(spacing: 10) {
                     Button("Select shown") { selectedIDs = Set(visible.map(\.id)) }
@@ -374,6 +387,22 @@ struct ContentView: View {
         .padding(.vertical, 12)
     }
 
+    private func categoryButton(_ option: GmailCategoryFilter) -> some View {
+        let count = scoped.filter {
+            (filter.kind == nil || $0.assessment.kind == filter.kind) && option.includes($0)
+        }.count
+        return Button { categoryFilter = option } label: {
+            Text("\(option.rawValue) \(count.formatted())")
+                .font(.callout)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(categoryFilter == option ? Color.accentColor.opacity(0.18) : Color.gray.opacity(0.12),
+                            in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(categoryFilter == option ? .isSelected : [])
+    }
+
     private var reviewQueue: some View {
         VStack(spacing: 0) {
             HStack {
@@ -391,7 +420,7 @@ struct ContentView: View {
                     .font(.callout.monospacedDigit())
                     .foregroundStyle(.secondary)
                 if filter == .suggested,
-                   scoped.contains(where: { $0.assessment.kind == .staged }) {
+                   scoped.contains(where: { $0.assessment.kind == .staged && categoryFilter.includes($0) }) {
                     Button("Open For review") { filter = .staged }
                 }
             }
@@ -452,13 +481,22 @@ struct ContentView: View {
     private var emptyReviewQueue: some View {
         if !search.isEmpty {
             ContentUnavailableView.search(text: search)
+        } else if categoryFilter != .all {
+            ContentUnavailableView {
+                Label("No \(categoryFilter.rawValue) messages in \(filter.rawValue)", systemImage: "tray")
+            } description: {
+                Text("Browse this Gmail category in All mail, or show every category here.")
+            } actions: {
+                Button("Browse \(categoryFilter.rawValue) in All mail") { filter = .all }
+                Button("All categories") { categoryFilter = .all }
+            }
         } else if filter == .suggested {
             ContentUnavailableView {
                 Label("No suggestions to sort", systemImage: "checkmark.circle")
             } description: {
                 Text("Messages you set aside are in For review. No mail was deleted by sorting.")
             } actions: {
-                if scoped.contains(where: { $0.assessment.kind == .staged }) {
+                if scoped.contains(where: { $0.assessment.kind == .staged && categoryFilter.includes($0) }) {
                     Button("Open For review") { filter = .staged }
                 }
             }
@@ -600,7 +638,15 @@ struct ContentView: View {
         .overlay {
             if visible.isEmpty && !model.isWorking {
                 if search.isEmpty {
-                    ContentUnavailableView("No messages in \(filter.rawValue)", systemImage: "tray")
+                    if categoryFilter == .all {
+                        ContentUnavailableView("No messages in \(filter.rawValue)", systemImage: "tray")
+                    } else {
+                        ContentUnavailableView {
+                            Label("No \(categoryFilter.rawValue) messages in \(filter.rawValue)", systemImage: "tray")
+                        } actions: {
+                            Button("All categories") { categoryFilter = .all }
+                        }
+                    }
                 } else {
                     ContentUnavailableView.search(text: search)
                 }

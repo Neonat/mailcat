@@ -64,4 +64,19 @@ final class ClassifierTests: XCTestCase {
         XCTAssertEqual(reviewedReceipt.kind, .staged)
         XCTAssertEqual(reviewedReceipt.reason, "Possible receipt, account, or personal record")
     }
+
+    func testGmailCategoryFiltersUseSystemLabelsWithoutChangingProtection() {
+        let promotion = message(labels: ["CATEGORY_PROMOTIONS"])
+        let social = message(labels: ["CATEGORY_SOCIAL"])
+        let update = message(subject: "Your payment receipt", labels: ["CATEGORY_UPDATES"])
+
+        XCTAssertTrue(GmailCategoryFilter.promotions.includes(promotion))
+        XCTAssertFalse(GmailCategoryFilter.promotions.includes(social))
+        XCTAssertTrue(GmailCategoryFilter.social.includes(social))
+        XCTAssertTrue(GmailCategoryFilter.updates.includes(update))
+        XCTAssertTrue(GmailCategoryFilter.all.includes(update))
+        XCTAssertEqual(MailClassifier.assess(update, preferences: SortPreferences(),
+                                            reviewLabelID: nil, keepLabelID: nil,
+                                            conversationSize: 1, now: now).kind, .protected)
+    }
 }

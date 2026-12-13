@@ -27,6 +27,29 @@ enum AssessmentKind: String, CaseIterable, Identifiable, Sendable {
     var id: String { rawValue }
 }
 
+enum GmailCategoryFilter: String, CaseIterable, Identifiable, Sendable {
+    case all = "All categories"
+    case promotions = "Promotions"
+    case social = "Social"
+    case updates = "Updates"
+
+    var id: String { rawValue }
+
+    private var labelID: String? {
+        switch self {
+        case .all: nil
+        case .promotions: "CATEGORY_PROMOTIONS"
+        case .social: "CATEGORY_SOCIAL"
+        case .updates: "CATEGORY_UPDATES"
+        }
+    }
+
+    func includes(_ message: MailMessage) -> Bool {
+        guard let labelID else { return true }
+        return message.labelIDs.contains(labelID)
+    }
+}
+
 struct Assessment: Equatable, Sendable {
     let kind: AssessmentKind
     let reason: String

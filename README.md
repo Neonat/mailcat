@@ -41,6 +41,8 @@ A source build without `Config/google-client.json` shows a plain “Google sign-
 4. **Suggested** groups messages by sender. Inspect each sender's subjects and message previews, then choose **Keep** or **Set aside** for selected messages or the shown group. **Keep** adds `Mail Sorter/Keep`; **Set aside** adds `Mail Sorter/Review`. Both leave messages in Gmail without archiving, marking read, or deleting them. You can leave a sender for later. You can also manually set aside messages from **Other**; protected messages cannot be set aside in the app.
 5. Open **For review** to inspect set-aside messages by sender. The original reason remains visible. Choose **Keep** for anything you want to save, or explicitly choose **Move to Trash…** for selected messages or a shown sender group. Trash always requires a separate confirmation, and the app rechecks its protection rules and current Gmail labels before moving each message. Gmail provides its normal recovery window.
 
+Use the **Gmail category** buttons to browse Promotions, Social, or Updates within the current view. Choose **All mail** to see messages in a category even if they are not suggestions. Category browsing is read-only; Updates can include receipts and account notices, so it is not suggested automatically.
+
 The sender list stays in A–Z order while counts change. Confirmed Trash moves check up to four messages at a time, show progress, and update the list once the batch finishes.
 
 The `gmail.modify` scope is required to label and move messages to Trash. The app does not request the broader `mail.google.com` scope or permanently delete messages. [Google’s Gmail API documentation](https://developers.google.com/workspace/gmail/api/auth/scopes) describes the scope.
