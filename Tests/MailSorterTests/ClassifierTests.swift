@@ -46,13 +46,22 @@ final class ClassifierTests: XCTestCase {
     }
 
     func testReviewAndKeepLabelsPersistAcrossRescans() {
-        let reviewed = MailClassifier.assess(message(labels: ["review"]),
+        let reviewed = MailClassifier.assess(message(labels: ["review", "CATEGORY_PROMOTIONS"]),
                                              preferences: SortPreferences(), reviewLabelID: "review",
                                              keepLabelID: "keep", conversationSize: 1, now: now)
         let kept = MailClassifier.assess(message(labels: ["review", "keep"]),
                                          preferences: SortPreferences(), reviewLabelID: "review",
                                          keepLabelID: "keep", conversationSize: 1, now: now)
         XCTAssertEqual(reviewed.kind, .staged)
+        XCTAssertEqual(reviewed.reason, "Older promotion")
         XCTAssertEqual(kept.kind, .kept)
+    }
+
+    func testReviewedMessageKeepsItsOriginalSafetyReason() {
+        let reviewedReceipt = MailClassifier.assess(message(subject: "Your order receipt", labels: ["review", "CATEGORY_PROMOTIONS"]),
+                                                    preferences: SortPreferences(), reviewLabelID: "review",
+                                                    keepLabelID: nil, conversationSize: 1, now: now)
+        XCTAssertEqual(reviewedReceipt.kind, .staged)
+        XCTAssertEqual(reviewedReceipt.reason, "Possible receipt, account, or personal record")
     }
 }

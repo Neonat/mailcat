@@ -20,7 +20,7 @@ final class AppModel: ObservableObject {
     @Published var scannedCount = 0
     @Published var status = "Sign in with Google to begin."
     @Published var errorMessage: String?
-    @Published private(set) var successfulStageCount = 0
+    @Published private(set) var completedMutationCount = 0
 
     private let store = LocalStore()
     private var api: GmailAPI?
@@ -220,26 +220,29 @@ final class AppModel: ObservableObject {
 
     private func beginMutation(kind: MutationKind, ids: Set<String>) {
         guard !isWorking, let api else { return }
-        let selected = messages.filter { ids.contains($0.id) }
+        let selected = messages.filter {
+            ids.contains($0.id) && (kind != .stage ||
+                $0.assessment.kind == .suggested || $0.assessment.kind == .other)
+        }
         guard !selected.isEmpty else { return }
         isWorking = true
         errorMessage = nil
         Task {
             var completed = 0
             var failures: [String] = []
+            let conversationSizes = Dictionary(grouping: messages, by: { $0.account + ":" + $0.threadID })
+                .mapValues(\.count)
             for (account, items) in Dictionary(grouping: selected, by: \.account) {
                 do {
                     switch kind {
                     case .stage:
-                        let eligible = items.filter { $0.assessment.kind != .kept }
-                        guard !eligible.isEmpty else { continue }
                         let label = try await api.ensureLabel(account: account, name: MailLabel.review)
                         labelsByAccount[account, default: [:]][MailLabel.review] = label
-                        try await api.modify(account: account, ids: eligible.map(\.gmailID), add: [label], remove: [])
-                        for item in eligible {
+                        try await api.modify(account: account, ids: items.map(\.gmailID), add: [label], remove: [])
+                        for item in items {
                             if let index = messages.firstIndex(where: { $0.id == item.id }) { messages[index].labelIDs.insert(label) }
                         }
-                        completed += eligible.count
+                        completed += items.count
                     case .keep:
                         let label = try await api.ensureLabel(account: account, name: MailLabel.keep)
                         labelsByAccount[account, default: [:]][MailLabel.keep] = label
@@ -259,10 +262,19 @@ final class AppModel: ObservableObject {
                             do {
                                 let current = try await api.getMessage(account: account, id: item.gmailID)
                                 let labels = Set(current.labelIds ?? [])
-                                guard labels.contains(review),
-                                      !labels.contains(labelsByAccount[account]?[MailLabel.keep] ?? ""),
-                                      labels.isDisjoint(with: ["STARRED", "IMPORTANT", "SENT", "DRAFT"]) else {
-                                    failures.append("\(item.subject): no longer eligible for Trash")
+                                var latest = item
+                                latest.labelIDs = labels
+                                let currentAssessment = MailClassifier.assess(
+                                    latest, preferences: preferences, reviewLabelID: nil,
+                                    keepLabelID: labelsByAccount[account]?[MailLabel.keep],
+                                    conversationSize: conversationSizes[account + ":" + item.threadID, default: 1]
+                                )
+                                guard labels.contains(review) else {
+                                    failures.append("\(item.subject): review label was removed")
+                                    continue
+                                }
+                                guard currentAssessment.kind == .suggested || currentAssessment.kind == .other else {
+                                    failures.append("\(item.subject): \(currentAssessment.reason); kept out of Trash")
                                     continue
                                 }
                                 try await api.trash(account: account, id: item.gmailID)
@@ -282,11 +294,11 @@ final class AppModel: ObservableObject {
             isWorking = false
             switch kind {
             case .stage:
-                status = "Staged \(completed.formatted()) messages for review. Nothing was deleted."
-                if completed > 0 { successfulStageCount += 1 }
+                status = "Set aside \(completed.formatted()) messages for review. Nothing was deleted."
             case .keep: status = "Marked \(completed.formatted()) messages to keep."
             case .trash: status = "Moved \(completed.formatted()) reviewed messages to Gmail Trash."
             }
+            if completed > 0 { completedMutationCount += 1 }
             if !failures.isEmpty { errorMessage = failures.prefix(8).joined(separator: "\n") }
         }
     }

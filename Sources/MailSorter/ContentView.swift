@@ -3,7 +3,7 @@ import SwiftUI
 
 private enum MessageFilter: String, CaseIterable, Identifiable {
     case suggested = "Suggested"
-    case staged = "Review label"
+    case staged = "For review"
     case kept = "Kept"
     case protected = "Protected"
     case other = "Other"
@@ -22,12 +22,29 @@ private enum MessageFilter: String, CaseIterable, Identifiable {
     }
 }
 
+private struct SenderKey: Hashable {
+    let account: String
+    let address: String
+}
+
+private struct SenderGroup: Identifiable {
+    let id: SenderKey
+    let messages: [MailMessage]
+
+    var messageIDs: Set<String> { Set(messages.map(\.id)) }
+}
+
 struct ContentView: View {
     @StateObject private var model = AppModel()
     @State private var filter: MessageFilter = .suggested
     @State private var search = ""
     @State private var selectedIDs: Set<String> = []
-    @State private var confirmStageAll = false
+    @State private var selectedSender: SenderKey?
+    @State private var pendingStageIDs: Set<String> = []
+    @State private var pendingKeepIDs: Set<String> = []
+    @State private var pendingTrashIDs: Set<String> = []
+    @State private var confirmStageGroup = false
+    @State private var confirmKeepGroup = false
     @State private var confirmTrash = false
     @State private var confirmRemove = false
 
@@ -54,12 +71,34 @@ struct ContentView: View {
         visible.filter { visibleSelectedIDs.contains($0.id) }
     }
 
-    private var suggestedIDs: Set<String> {
-        Set(visible.filter { $0.assessment.kind == .suggested }.map(\.id))
+    private var setAsideSelectedIDs: Set<String> {
+        Set(selectedMessages.filter { $0.assessment.kind == .suggested || $0.assessment.kind == .other }
+            .map(\.id))
     }
 
     private var stagedSelectedIDs: Set<String> {
         Set(selectedMessages.filter { $0.assessment.kind == .staged }.map(\.id))
+    }
+
+    private var isReviewQueue: Bool { filter == .suggested || filter == .staged }
+
+    private var senderGroups: [SenderGroup] {
+        Dictionary(grouping: visible) {
+            SenderKey(account: $0.account, address: $0.senderAddress)
+        }
+        .map { SenderGroup(id: $0.key, messages: $0.value) }
+        .sorted {
+            if $0.messages.count != $1.messages.count { return $0.messages.count > $1.messages.count }
+            return $0.id.address.localizedCaseInsensitiveCompare($1.id.address) == .orderedAscending
+        }
+    }
+
+    private var activeGroup: SenderGroup? {
+        senderGroups.first { $0.id == selectedSender } ?? senderGroups.first
+    }
+
+    private var groupSelectedIDs: Set<String> {
+        selectedIDs.intersection(activeGroup?.messageIDs ?? [])
     }
 
     var body: some View {
@@ -86,31 +125,46 @@ struct ContentView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
-        .onChange(of: model.destination) { selectedIDs = [] }
-        .onChange(of: filter) { selectedIDs = [] }
+        .onChange(of: model.destination) { selectedIDs = []; search = "" }
+        .onChange(of: filter) { selectedIDs = []; search = "" }
         .onChange(of: search) { selectedIDs = [] }
+        .onChange(of: selectedSender) { selectedIDs = [] }
         .onChange(of: model.messages.count) {
             selectedIDs.formIntersection(Set(model.messages.map(\.id)))
         }
-        .onChange(of: model.successfulStageCount) {
-            filter = .staged
-            search = ""
+        .onChange(of: model.completedMutationCount) {
             selectedIDs = []
         }
-        .alert("Stage suggested messages?", isPresented: $confirmStageAll) {
-            Button("Stage \(suggestedIDs.count.formatted())") { model.stage(suggestedIDs) }
-            Button("Cancel", role: .cancel) {}
+        .alert("Set aside this sender's suggestions?", isPresented: $confirmStageGroup) {
+            Button("Set aside \(pendingStageIDs.count.formatted())") {
+                let ids = pendingStageIDs
+                pendingStageIDs = []
+                model.stage(ids)
+            }
+            Button("Cancel", role: .cancel) { pendingStageIDs = [] }
         } message: {
             Text("This adds the \(MailLabel.review) label. Messages stay in Gmail and are not deleted.")
         }
+        .alert("Keep this sender's messages?", isPresented: $confirmKeepGroup) {
+            Button("Keep \(pendingKeepIDs.count.formatted())") {
+                let ids = pendingKeepIDs
+                pendingKeepIDs = []
+                model.keep(ids)
+            }
+            Button("Cancel", role: .cancel) { pendingKeepIDs = [] }
+        } message: {
+            Text("This adds the \(MailLabel.keep) label to these messages. They stay in Gmail.")
+        }
         .alert("Move reviewed messages to Trash?", isPresented: $confirmTrash) {
-            Button("Move \(stagedSelectedIDs.count.formatted()) to Trash", role: .destructive) {
-                model.trash(stagedSelectedIDs)
+            Button("Move \(pendingTrashIDs.count.formatted()) to Trash", role: .destructive) {
+                let ids = pendingTrashIDs
+                pendingTrashIDs = []
+                model.trash(ids)
                 selectedIDs = []
             }
-            Button("Cancel", role: .cancel) {}
+            Button("Cancel", role: .cancel) { pendingTrashIDs = [] }
         } message: {
-            Text("Only selected messages with the review label will be moved. Gmail keeps them in Trash for recovery.")
+            Text("Only these reviewed messages will be moved. Mail Sorter rechecks protection rules first. Gmail keeps them in Trash for recovery.")
         }
         .alert("Remove account from Mail Sorter?", isPresented: $confirmRemove) {
             if case .account(let account) = model.destination {
@@ -231,41 +285,49 @@ struct ContentView: View {
                 overview
                 Divider()
                 controls
-                messageTable
-                if selectedMessages.count == 1, let message = selectedMessages.first {
-                    messageDetails(message)
+                if isReviewQueue {
+                    reviewQueue
+                } else {
+                    messageTable
+                    if selectedMessages.count == 1, let message = selectedMessages.first {
+                        messageDetails(message)
+                    }
                 }
             }
         }
     }
 
     private var overview: some View {
-        HStack(spacing: 28) {
-            countView("Suggested", kind: .suggested)
-            countView("Review label", kind: .staged)
-            countView("Kept", kind: .kept)
-            countView("Protected", kind: .protected)
+        HStack(spacing: 12) {
+            countView("Suggested", kind: .suggested, target: .suggested)
+            countView("For review", kind: .staged, target: .staged)
+            countView("Kept", kind: .kept, target: .kept)
+            countView("Protected", kind: .protected, target: .protected)
             Spacer()
             if model.isScanning {
                 Text("\(model.scannedCount.formatted()) / \(model.listedCount.formatted()) loaded")
                     .font(.callout.monospacedDigit())
                     .foregroundStyle(.secondary)
-            } else {
-                Button("Stage shown suggestions (\(suggestedIDs.count))…") { confirmStageAll = true }
-                    .disabled(suggestedIDs.isEmpty || model.isWorking)
-                    .buttonStyle(.borderedProminent)
             }
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 14)
     }
 
-    private func countView(_ title: String, kind: AssessmentKind) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(scoped.filter { $0.assessment.kind == kind }.count.formatted())
-                .font(.title3.weight(.semibold).monospacedDigit())
-            Text(title).font(.caption).foregroundStyle(.secondary)
+    private func countView(_ title: String, kind: AssessmentKind, target: MessageFilter) -> some View {
+        Button { filter = target } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(scoped.filter { $0.assessment.kind == kind }.count.formatted())
+                    .font(.title3.weight(.semibold).monospacedDigit())
+                Text(title).font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(filter == target ? Color.accentColor.opacity(0.14) : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 8))
         }
+        .buttonStyle(.plain)
+        .help("Show \(title.lowercased()) messages")
     }
 
     private var controls: some View {
@@ -285,24 +347,220 @@ struct ContentView: View {
                     .font(.callout.monospacedDigit())
                     .foregroundStyle(.secondary)
             }
-            HStack(spacing: 10) {
-                Button("Select shown") { selectedIDs = Set(visible.map(\.id)) }
-                    .disabled(visible.isEmpty || model.isWorking)
-                Button("Clear") { selectedIDs = [] }
-                    .disabled(selectedIDs.isEmpty)
-                Divider().frame(height: 18)
-                Button("Stage \(visibleSelectedIDs.count)") { model.stage(visibleSelectedIDs) }
-                    .disabled(visibleSelectedIDs.isEmpty || model.isWorking)
-                Button("Keep") { model.keep(visibleSelectedIDs) }
-                    .disabled(visibleSelectedIDs.isEmpty || model.isWorking)
-                Button("Trash reviewed…", role: .destructive) { confirmTrash = true }
+            if !isReviewQueue {
+                HStack(spacing: 10) {
+                    Button("Select shown") { selectedIDs = Set(visible.map(\.id)) }
+                        .disabled(visible.isEmpty || model.isWorking)
+                    Button("Clear") { selectedIDs = [] }
+                        .disabled(selectedIDs.isEmpty)
+                    Divider().frame(height: 18)
+                    Button("Set aside \(setAsideSelectedIDs.count)") { model.stage(setAsideSelectedIDs) }
+                        .disabled(setAsideSelectedIDs.isEmpty || model.isWorking)
+                    Button("Keep \(visibleSelectedIDs.count)") { model.keep(visibleSelectedIDs) }
+                        .disabled(visibleSelectedIDs.isEmpty || model.isWorking)
+                    Button("Move \(stagedSelectedIDs.count) to Trash…", role: .destructive) {
+                        pendingTrashIDs = stagedSelectedIDs
+                        confirmTrash = true
+                    }
                     .disabled(stagedSelectedIDs.isEmpty || model.isWorking)
-                Spacer()
+                    Spacer()
+                }
+                .font(.callout)
             }
-            .font(.callout)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
+    }
+
+    private var reviewQueue: some View {
+        VStack(spacing: 0) {
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(filter == .suggested ? "Sort suggestions by sender" : "Review messages by sender")
+                        .font(.headline)
+                    Text(filter == .suggested
+                         ? "Inspect subjects, then keep messages or set them aside. Setting aside does not delete mail."
+                         : "Keep messages you want, or choose which reviewed messages to move to Trash.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Text("\(senderGroups.count.formatted()) senders")
+                    .font(.callout.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                if filter == .suggested,
+                   scoped.contains(where: { $0.assessment.kind == .staged }) {
+                    Button("Open For review") { filter = .staged }
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+            Divider()
+            if visible.isEmpty {
+                emptyReviewQueue
+            } else {
+                HSplitView {
+                    List(selection: $selectedSender) {
+                        ForEach(senderGroups) { group in
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack {
+                                    Text(group.id.address).font(.body.weight(.medium)).lineLimit(1)
+                                    Spacer()
+                                    Text(group.messages.count.formatted())
+                                        .font(.callout.monospacedDigit())
+                                        .foregroundStyle(.secondary)
+                                }
+                                Text(group.messages[0].subject)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                if model.destination == .all {
+                                    Text(group.id.account)
+                                        .font(.caption2)
+                                        .foregroundStyle(.tertiary)
+                                        .lineLimit(1)
+                                }
+                            }
+                            .tag(group.id)
+                        }
+                    }
+                    .listStyle(.plain)
+                    .frame(minWidth: 220, idealWidth: 270, maxWidth: 360)
+                    if let group = activeGroup {
+                        reviewGroup(group)
+                    }
+                }
+                .onAppear { selectedSender = activeGroup?.id }
+                .onChange(of: senderGroups.map(\.id)) {
+                    if !senderGroups.contains(where: { $0.id == selectedSender }) {
+                        selectedSender = senderGroups.first?.id
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @ViewBuilder
+    private var emptyReviewQueue: some View {
+        if !search.isEmpty {
+            ContentUnavailableView.search(text: search)
+        } else if filter == .suggested {
+            ContentUnavailableView {
+                Label("No suggestions to sort", systemImage: "checkmark.circle")
+            } description: {
+                Text("Messages you set aside are in For review. No mail was deleted by sorting.")
+            } actions: {
+                if scoped.contains(where: { $0.assessment.kind == .staged }) {
+                    Button("Open For review") { filter = .staged }
+                }
+            }
+        } else {
+            ContentUnavailableView {
+                Label("Nothing waiting for review", systemImage: "tray")
+            } description: {
+                Text("Set aside a suggestion to see it here before deciding whether to move it to Trash.")
+            } actions: {
+                Button("Show suggestions") { filter = .suggested }
+            }
+        }
+    }
+
+    private func reviewGroup(_ group: SenderGroup) -> some View {
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(group.id.address).font(.title3.weight(.semibold)).lineLimit(1)
+                        Text("\(group.messages.count.formatted()) \(filter == .suggested ? "suggested" : "set aside") · \(group.id.account)")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Next sender") { showNextSender() }
+                        .disabled(senderGroups.count < 2)
+                }
+                HStack(spacing: 10) {
+                    Button("Keep these \(group.messages.count.formatted())…") {
+                        pendingKeepIDs = group.messageIDs
+                        confirmKeepGroup = true
+                    }
+                    if filter == .suggested {
+                        Button("Set aside these \(group.messages.count.formatted())…") {
+                            pendingStageIDs = group.messageIDs
+                            confirmStageGroup = true
+                        }
+                    } else {
+                        Button("Move these \(group.messages.count.formatted()) to Trash…", role: .destructive) {
+                            pendingTrashIDs = group.messageIDs
+                            confirmTrash = true
+                        }
+                    }
+                    Spacer()
+                }
+                .disabled(model.isWorking)
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 14)
+            Divider()
+            Table(group.messages, selection: $selectedIDs) {
+                TableColumn("Subject") { message in
+                    Text(message.subject).lineLimit(1).help(message.subject)
+                }
+                .width(min: 190, ideal: 290)
+                TableColumn("Date") { message in
+                    Text(message.date, format: .dateTime.year().month(.abbreviated).day())
+                        .monospacedDigit()
+                }
+                .width(min: 90, ideal: 105)
+                TableColumn("Reason") { message in
+                    Text(message.assessment.reason).lineLimit(1).help(message.assessment.reason)
+                }
+                .width(min: 150, ideal: 210)
+            }
+            Divider()
+            VStack(spacing: 8) {
+                HStack(spacing: 10) {
+                    Text("\(groupSelectedIDs.count.formatted()) selected")
+                        .foregroundStyle(.secondary)
+                    Button("Select all") { selectedIDs = group.messageIDs }
+                        .disabled(model.isWorking)
+                    Button("Clear") { selectedIDs = [] }
+                        .disabled(groupSelectedIDs.isEmpty)
+                    Spacer()
+                }
+                HStack(spacing: 10) {
+                    Spacer()
+                    Button("Keep selected") { model.keep(groupSelectedIDs) }
+                        .disabled(groupSelectedIDs.isEmpty || model.isWorking)
+                    if filter == .suggested {
+                        Button("Set aside selected") { model.stage(groupSelectedIDs) }
+                            .disabled(groupSelectedIDs.isEmpty || model.isWorking)
+                    } else {
+                        Button("Move selected to Trash…", role: .destructive) {
+                            pendingTrashIDs = groupSelectedIDs
+                            confirmTrash = true
+                        }
+                        .disabled(groupSelectedIDs.isEmpty || model.isWorking)
+                    }
+                }
+            }
+            .font(.callout)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 10)
+            if groupSelectedIDs.count == 1,
+               let message = group.messages.first(where: { groupSelectedIDs.contains($0.id) }) {
+                messageDetails(message)
+            }
+        }
+        .frame(minWidth: 500)
+    }
+
+    private func showNextSender() {
+        guard let current = activeGroup,
+              let index = senderGroups.firstIndex(where: { $0.id == current.id }),
+              senderGroups.count > 1 else { return }
+        selectedSender = senderGroups[(index + 1) % senderGroups.count].id
     }
 
     private var messageTable: some View {
@@ -335,17 +593,7 @@ struct ContentView: View {
         .overlay {
             if visible.isEmpty && !model.isWorking {
                 if search.isEmpty {
-                    if filter == .suggested, !scoped.filter({ $0.assessment.kind == .staged }).isEmpty {
-                        ContentUnavailableView {
-                            Label("No suggestions left", systemImage: "tray")
-                        } description: {
-                            Text("Staged messages are in Review label. Nothing was deleted.")
-                        } actions: {
-                            Button("View Review label") { filter = .staged }
-                        }
-                    } else {
-                        ContentUnavailableView("No messages in \(filter.rawValue)", systemImage: "tray")
-                    }
+                    ContentUnavailableView("No messages in \(filter.rawValue)", systemImage: "tray")
                 } else {
                     ContentUnavailableView.search(text: search)
                 }

@@ -19,7 +19,7 @@ struct SortPreferences: Codable, Equatable {
 
 enum AssessmentKind: String, CaseIterable, Identifiable {
     case suggested = "Suggested"
-    case staged = "Review label"
+    case staged = "For review"
     case kept = "Kept"
     case protected = "Protected"
     case other = "Other"
@@ -74,7 +74,9 @@ enum MailClassifier {
             return Assessment(kind: .kept, reason: "You marked this message to keep")
         }
         if let reviewLabelID, message.labelIDs.contains(reviewLabelID) {
-            return Assessment(kind: .staged, reason: "You staged this message for review")
+            let original = assess(message, preferences: preferences, reviewLabelID: nil,
+                                  keepLabelID: nil, conversationSize: conversationSize, now: now)
+            return Assessment(kind: .staged, reason: original.reason)
         }
         if !preferences.keepSenders.isEmpty,
            preferences.keepSenders.contains(where: { matchesSender(message.senderAddress, rule: $0) }) {

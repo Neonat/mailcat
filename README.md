@@ -1,6 +1,6 @@
 # Mail Sorter
 
-Mail Sorter is a native macOS app for cleaning up a backlog across multiple Gmail accounts. It scans mail, explains why it suggests a message for review, and lets you apply a Gmail review label. Only messages you have staged and selected can be moved to Trash. It does not run in the background or create automatic Gmail filters.
+Mail Sorter is a native macOS app for cleaning up a backlog across multiple Gmail accounts. It scans mail, explains why it suggests a message for review, and lets you decide what to keep or set aside. Only messages you explicitly choose from the review list can be moved to Trash. It does not run in the background or create automatic Gmail filters.
 
 The pixel-art cat logo is in `Assets/mail-sorter-logo-cat-slim.png`. Earlier logo concepts remain alongside it in `Assets`. The build script packages the cat as the Mac app icon.
 
@@ -38,8 +38,8 @@ A source build without `Config/google-client.json` shows a plain “Google sign-
 1. Select **All accounts** or one account and choose **Scan mail**. The app reads message metadata and short Gmail snippets; it does not download full message bodies or attachments. Large mailboxes can take time. You can stop a scan.
 2. Start with **Suggested**. The initial rule suggests older promotions, social/forum notifications, and mailing-list messages. Starred, important, sent, draft, conversation, and likely transactional messages are protected in the preview. The rules are heuristics, so inspect anything you plan to delete.
 3. Use **Rules** to set always-keep senders, senders to suggest, and the age threshold. You can enter one address (`person@example.com`) or domain (`example.com`) per line. Saving rules updates the current preview.
-4. Select messages and choose **Stage selected**, or choose **Stage shown suggestions**. The app adds `Mail Sorter/Review` in Gmail. It does not archive, mark read, or delete the messages.
-5. After staging, the app opens **Review label** automatically. Inspect messages and choose **Move reviewed to Trash…** for selected items. You can choose **Keep selected** at any point; that adds `Mail Sorter/Keep` and removes the review label. Gmail Trash provides the normal recovery window.
+4. **Suggested** groups messages by sender. Inspect each sender's subjects and message previews, then choose **Keep** or **Set aside** for selected messages or the shown group. **Keep** adds `Mail Sorter/Keep`; **Set aside** adds `Mail Sorter/Review`. Both leave messages in Gmail without archiving, marking read, or deleting them. You can leave a sender for later. You can also manually set aside messages from **Other**; protected messages cannot be set aside in the app.
+5. Open **For review** to inspect set-aside messages by sender. The original reason remains visible. Choose **Keep** for anything you want to save, or explicitly choose **Move to Trash…** for selected messages or a shown sender group. Trash always requires a separate confirmation, and the app rechecks its protection rules and current Gmail labels before moving each message. Gmail provides its normal recovery window.
 
 The `gmail.modify` scope is required to label and move messages to Trash. The app does not request the broader `mail.google.com` scope or permanently delete messages. [Google’s Gmail API documentation](https://developers.google.com/workspace/gmail/api/auth/scopes) describes the scope.
 
